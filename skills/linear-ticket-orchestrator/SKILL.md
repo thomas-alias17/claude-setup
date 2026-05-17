@@ -1,6 +1,6 @@
 ---
 name: linear-ticket-orchestrator
-description: Orchestrate end-to-end software engineering execution from a Linear issue, including linked Sentry incidents, Figma nodes/files, and Notion specs. Use when asked to pick up, triage, implement, test, or close a Linear ticket (for example "work on ZL-123", "implement this Linear issue", or "close this task with Sentry/Figma/Notion context"). Coordinate cross-MCP context collection, implementation planning, code changes, validation, and handoff notes. MCP usage in this skill is read-only.
+description: Orchestrate end-to-end software engineering execution from a Linear issue, including linked Sentry incidents, Figma nodes/files, and Notion specs. Use when asked to pick up, triage, implement, test, or close a Linear ticket (for example "work on Ticket-123", "implement this Linear issue", or "close this task with Sentry/Figma/Notion context"). Coordinate cross-MCP context collection, implementation planning, code changes, validation, and handoff notes. MCP usage in this skill is read-only.
 ---
 
 # Linear Ticket Orchestrator
