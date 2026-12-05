@@ -4,10 +4,10 @@ Use this map while triaging links found in Linear issue descriptions and comment
 
 | Source | Common Link/Token Pattern | First MCP Call | Follow-up Skill |
 | --- | --- | --- | --- |
-| Sentry | `https://*.sentry.io/issues/...` or issue IDs like `PROJECT-123` | `mcp__sentry__get_issue_details` | `sentry-issue-fix` |
-| Figma | `https://figma.com/design/...?...node-id=...` | `mcp__figma__get_design_context` | `figma-ui-implementation` |
-| Notion | `https://*.notion.so/...` or `https://*.notion.site/...` | `mcp__notion__notion_fetch` | `notion-spec-delivery` |
-| Linear (cross-linked) | `https://linear.app/.../issue/...` or issue IDs like `TEAM-123` | `mcp__linear__get_issue` | Stay in this skill |
+| Sentry | `https://*.sentry.io/issues/...` or issue IDs like `PROJECT-123` | the Sentry MCP `get_issue_details` tool | `sentry-issue-fix` |
+| Figma | `https://figma.com/design/...?...node-id=...` | the Figma MCP `get_design_context` tool | `figma-ui-implementation` |
+| Notion | `https://*.notion.so/...` or `https://*.notion.site/...` | the Notion MCP `notion-fetch` tool | `notion-spec-delivery` |
+| Linear (cross-linked) | `https://linear.app/.../issue/...` or issue IDs like `TEAM-123` | the Linear MCP `get_issue` tool | Stay in this skill |
 
 ## Notes
 - Prefer full URLs over inferred IDs when available.

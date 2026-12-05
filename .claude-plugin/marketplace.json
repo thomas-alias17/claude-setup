@@ -1,0 +1,14 @@
+{
+  "name": "devkit",
+  "owner": {
+    "name": "Thomas Alias"
+  },
+  "plugins": [
+    {
+      "name": "devkit",
+      "source": "./",
+      "description": "Skills to ship and review code changes with cross-checked reviewers, plus a free one-page site builder."
+    }
+  ],
+  "description": "Skills to ship and review code changes with cross-checked reviewers, plus a free one-page site builder."
+}

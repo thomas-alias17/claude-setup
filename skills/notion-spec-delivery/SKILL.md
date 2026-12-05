@@ -1,16 +1,14 @@
 ---
 name: notion-spec-delivery
-description: Convert Notion requirements into actionable implementation and testable acceptance criteria for this software engineering repository, including handoff notes for Linear and related Sentry/Figma context when present. Use when requests include Notion links, ask to implement a spec, ask to clarify acceptance criteria, or ask to reconcile documentation with code behavior. MCP usage in this skill is read-only.
+description: Convert Notion requirements into actionable implementation and testable acceptance criteria in any repository, including handoff notes for Linear and related Sentry/Figma context when present. Use when requests include Notion links, ask to implement a spec, ask to clarify acceptance criteria, or ask to reconcile documentation with code behavior. MCP usage in this skill is read-only. Cost: medium (one session, no subagents).
 ---
-
-# Notion Spec Delivery
 
 ## Goal
 Turn Notion documentation into concrete code changes and verifiable acceptance outcomes.
 
 ## Workflow
 1. Fetch and parse source material.
-   - Use `mcp__notion__notion_fetch` on each relevant page/database URL.
+   - Use the Notion MCP `notion-fetch` tool on each relevant page/database URL.
    - Include discussions when interpretation risk is high.
    - Extract requirements, constraints, and explicit non-goals.
 2. Normalize requirements.

@@ -1,20 +1,18 @@
 ---
 name: figma-ui-implementation
-description: Implement or refine repository UI from Figma designs for this Laravel codebase, including linked Linear tasks and Notion requirements when present. Use when requests include a Figma file/node URL, ask for design-to-code handoff, ask to match screens/components, or ask to deliver visual updates tied to engineering tickets. MCP usage in this skill is read-only.
+description: Implement or refine a repository's UI from Figma designs, in any frontend stack, including linked Linear tasks and Notion requirements when present. Use when requests include a Figma file/node URL, ask for design-to-code handoff, ask to match screens/components, or ask to deliver visual updates tied to engineering tickets. MCP usage in this skill is read-only. Cost: medium (one session, no subagents).
 ---
 
-# Figma UI Implementation
-
 ## Goal
-Translate Figma design intent into production-ready Laravel frontend changes with validation evidence.
+Translate Figma design intent into production-ready frontend changes with validation evidence.
 
 ## Workflow
 1. Collect design context.
-   - Use `mcp__figma__get_design_context` with `fileKey` and `nodeId`.
-   - Pull variable definitions with `mcp__figma__get_variable_defs` when tokens are needed.
+   - Use the Figma MCP `get_design_context` tool with `fileKey` and `nodeId`.
+   - Pull variable definitions with the Figma MCP `get_variable_defs` tool when tokens are needed.
    - If component reuse is possible, query design assets before recreating structure.
 2. Map to repository patterns.
-   - Reuse existing component and style patterns under `resources/` and related frontend modules.
+   - Reuse existing component and style patterns in the project's frontend folders.
    - Keep API conventions and existing flows.
 3. Implement with responsiveness and accessibility checks.
    - Match spacing, typography hierarchy, and states from design context.
@@ -44,16 +42,16 @@ Replace raw elements with project components when available, ask for clarificati
 
 Rules:
 - Never duplicate existing primitives.
-- Prefer component props (e.g. `variant="primary"`) over inline Tailwind overrides.
+- Prefer component props (e.g. `variant="primary"`) over inline style overrides.
 - Do not reimplement styling that already exists inside a shared component.
 
-## Tailwind Rules
+## Styling Rules
 
-- Use only classes supported by the project's Tailwind config.
-- Map spacing to scale (`p-4`, not `p-[18px]`).
-- Use theme tokens (`bg-primary`, not raw hex values).
+- Use the project's styling system (Tailwind, CSS modules, plain CSS) and its config.
+- Map spacing to the project's scale, not raw pixel values.
+- Use theme tokens or CSS variables, not raw hex values.
 - Avoid arbitrary values unless no scale equivalent exists.
-- Prefer flex/grid + gap utilities over margin hacks.
+- Prefer flex/grid + gap over margin hacks.
 - Avoid inline styles.
 
 ## Repeated Pattern Extraction (Required)
@@ -69,7 +67,7 @@ Examples:
 When extracting:
 - Move structure and styling into a dedicated component.
 - Pass dynamic content via props.
-- Use slots only when structural flexibility is required.
+- Use slots or children only when structural flexibility is required.
 - Place the new component in the appropriate folder.
 - Do not duplicate identical markup multiple times in the same file.
 

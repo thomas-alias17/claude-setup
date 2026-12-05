@@ -1,36 +1,64 @@
 # Claude Setup
 
-A small collection of [Claude Code](https://docs.anthropic.com/claude/docs/claude-code) skills I reuse across projects. Drop into any repo's `.claude/skills/` to share my workflow defaults — or read them as examples of compact, manual-trigger skill design.
+[Claude Code](https://code.claude.com/docs) skills that plan, test, build and review code changes. Several reviewers check each change, every finding is verified in the code before it is fixed, and the review and ship skills never commit or push.
+
+## Install
+
+```
+claude plugin marketplace add thomas-alias17/claude-setup
+claude plugin install devkit@devkit
+```
+
+Run a skill with `/devkit:<skill-name>`, for example `/devkit:ship add rate limiting to login`.
+
+## Requirements
+
+- Claude Code with Opus and Sonnet.
+- `gh` CLI, logged in: PR skills and `github-issue-writer`.
+- `ship`: the Workflow tool (turn on Dynamic workflows in `/config`) and `CLAUDE_CODE_SUBAGENT_MODEL` unset.
+- Your test commands (and lint, if any) in your project's `CLAUDE.md`: `ship` stops if it finds no test command.
+- MCP servers for the last four skills: Figma, Linear (plus Sentry, Figma and Notion for linked items), Notion, Sentry.
 
 ## Skills
 
-### Workflow (project-agnostic)
-- **`pull-request-review`** — Review a PR + its comments; output a severity-scored summary fit for a reply. Pulls relevant `docs/` topic pages first so the review is grounded in system mechanics, not just surface-level diff noise.
-- **`document-feature`** — Write or update a markdown reference for a cross-cutting feature. Enforces `< 100 lines`, WHY-first summary, every claim code-grounded.
-- **`github-issue-writer`** — Draft and post an agent-ready GitHub issue. Quizzes you on gaps that would otherwise become the implementer's bug. ≤ 80 lines per body.
+Cost (tokens used): **low** = one short pass, **medium** = one long session or a few subagents, **high** = many subagents or review rounds.
 
-### MCP-bound (require the named MCP server)
-- **`figma-ui-implementation`** — Figma node → code with component-reuse + design-token discipline.
-- **`linear-ticket-orchestrator`** — Pick up a Linear issue, pull linked Sentry / Figma / Notion context, plan + execute.
-- **`notion-spec-delivery`** — Notion spec → traceable acceptance criteria + code change.
-- **`sentry-issue-fix`** — Sentry incident → RCA statement → smallest safe fix.
+### Build
 
-All MCP usage is read-only. Skills pull context from external tools and hand off to local code rather than writing back.
+- **`ship`**: you have a task and want it planned, tested, built and reviewed in one go. Ends with the changes staged (never committed or pushed) and the PR text. High.
+- **`build-static-site`**: you want a one-page website or list site, free on GitHub + Cloudflare, with good SEO and optional `/ja/`-style languages. Medium.
 
-## Using these in a project
+### Review
 
-1. Drop a skill folder into `.claude/skills/<name>/` of your target repo (or point Claude Code at this repo via your global config).
-2. Make sure your project has its own `CLAUDE.md` covering non-negotiables — these skills layer on top of project-specific rules, not in place of them.
-3. For language / framework conventions, add `.claude/rules/<concern>.md` files; the skills will reference them where relevant.
-4. Connect the MCP servers (Figma / Linear / Notion / Sentry) before invoking the MCP-bound skills.
+- **`change-review`**: you want a review of your changes before opening a PR. Low.
+- **`pull-request-review`**: you want a review of a PR and its comments. Medium.
+- **`deep-pr-review`**: you are reviewing someone else's PR and want three reviewers, double-checked. Read-only. High.
+- **`deep-review-pass`**: your own PR got review comments or failing CI, and you want them fixed and rechecked until clean. High.
+- **`review-until-clean`**: you want Claude to keep reviewing and fixing your change until a round finds nothing (16 rounds max). High.
 
-## Design notes
+### Write
 
-- **Manual-trigger only.** No `description:` patterns that auto-fire on ambiguous prompts — every skill is explicitly invoked by name.
-- **Confirm before destructive ops.** The issue writer always shows a draft and waits for explicit "OK to post" before running `gh issue create`.
-- **Hard line caps on outputs.** Generated docs and issues cap at ~80–100 lines. Long agent prompts get skimmed; short ones get followed.
-- **Conventions live with the project, not the skill.** Skills describe *workflows*; the consuming repo owns the *rules*.
+- **`document-feature`**: you want a short markdown reference for a feature that spans many files. Low.
+- **`github-issue-writer`**: you want a GitHub issue another AI agent can pick up and do. Low.
+
+### With an MCP server
+
+- **`figma-ui-implementation`**: you have a Figma link and want the UI built. Medium.
+- **`linear-ticket-orchestrator`**: you have a Linear issue and want it done end to end. Medium.
+- **`notion-spec-delivery`**: you have a Notion spec and want testable requirements and code. Medium.
+- **`sentry-issue-fix`**: you have a Sentry issue and want the root cause and a fix. Medium.
+
+## Without the plugin
+
+- Copy skill folders to `~/.claude/skills/` and `workflows/ship-feature.js` to `~/.claude/workflows/`.
+- Skills call each other by name, so copy these together:
+  - `ship`: `change-review` and the workflow.
+  - `deep-pr-review`: `pull-request-review`.
+  - `deep-review-pass`: `pull-request-review`, `review-until-clean`, `change-review`.
+  - `review-until-clean`: `change-review`.
+  - `linear-ticket-orchestrator`: `sentry-issue-fix`, `figma-ui-implementation`, `notion-spec-delivery`.
+- Optional: `rules/simplest-design.md` in `~/.claude/rules/` applies the same "build only what is needed" rule to all your sessions.
 
 ## License
 
-MIT — see `LICENSE`.
+MIT, see `LICENSE`.

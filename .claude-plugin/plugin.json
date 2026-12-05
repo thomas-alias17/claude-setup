@@ -1,0 +1,10 @@
+{
+  "name": "devkit",
+  "description": "Skills to ship and review code changes with cross-checked reviewers, plus a free one-page site builder.",
+  "author": {
+    "name": "Thomas Alias"
+  },
+  "repository": "https://github.com/thomas-alias17/claude-setup",
+  "license": "MIT",
+  "version": "1.0.0"
+}

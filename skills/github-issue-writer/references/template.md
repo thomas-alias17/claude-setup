@@ -42,12 +42,12 @@ Out of scope (already discussed and rejected): <one short line, only if it preve
 
 ## Refs
 
-- `<file>:<line>` — <one-line why>
-- `<file>:<line>` — <one-line why>
+- `<file>:<line>`: <one-line why>
+- `<file>:<line>`: <one-line why>
 
 ## Repo rules
 
-`CLAUDE.md` applies — <one-line pointer to the most relevant rule, e.g. `.claude/rules/<name>.md`>.
+`CLAUDE.md` applies: <one-line pointer to the most relevant rule, e.g. `.claude/rules/<name>.md`>.
 ````
 
 ## Length check
@@ -65,7 +65,7 @@ Ask the user before drafting when any of these are unclear:
 
 - Linked issue/PR numbers (search `gh issue list` first if topic is named).
 - Target file paths if the user said "the X handler" without naming it.
-- Env / config keys (never assume — use the variable name, not a guessed value).
+- Env / config keys (never assume: use the variable name, not a guessed value).
 - Which data sources or external services the change touches.
 - Whether new error/result types are required.
 - Acceptance criteria: which test file extends, what it asserts.
