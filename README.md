@@ -29,7 +29,6 @@ Cost (tokens used): **low** = one short pass, **medium** = one long session or a
 - **`ship`**: a task from interview to a draft PR. Plans with you, then the `ship-change` workflow writes failing tests, implements, runs five parallel reviews (security, cost, speed, lifecycle, order of operations) and review-until-clean rounds, then QA in a browser and `create-pr`. Each run works in its own git worktree. High.
 - **`interview-planner`**: Plan Mode interview that turns a task into an approved plan with acceptance criteria. Medium.
 - **`create-pr`**: a draft PR from the staged work, with captioned screenshots attached through `gh`. Low.
-- **`farm-prs`**: finds very low-risk cleanups (doc splits, enums for literals, dead code) and opens one small PR per change. Medium.
 - **`annotate-screenshots`**: boxes, labels and connector lines drawn on the live page, then a screenshot of only the annotated area. Low.
 - **`build-static-site`**: a one-page or list website, free on GitHub + Cloudflare, with SEO and optional languages. Medium.
 
