@@ -1,6 +1,6 @@
 # Claude Setup
 
-[Claude Code](https://code.claude.com/docs) skills that plan, test, build and review code changes. Several reviewers check each change, every finding is verified in the code before it is fixed, and the review and ship skills never commit or push.
+[Claude Code](https://code.claude.com/docs) skills, a workflow and hooks that plan, build, test, review and open pull requests. Several reviewers check each change, every finding is verified in the code before it is fixed, and guard hooks keep git and GitHub writes under control.
 
 ## Install
 
@@ -13,52 +13,68 @@ Run a skill with `/devkit:<skill-name>`, for example `/devkit:ship add rate limi
 
 ## Requirements
 
-- Claude Code with Opus and Sonnet.
-- `gh` CLI, logged in: PR skills and `github-issue-writer`.
-- `ship`: the Workflow tool (turn on Dynamic workflows in `/config`) and `CLAUDE_CODE_SUBAGENT_MODEL` unset.
-- Your test commands (and lint, if any) in your project's `CLAUDE.md`: `ship` stops if it finds no test command.
-- MCP servers for the last four skills: Figma, Linear (plus Sentry, Figma and Notion for linked items), Notion, Sentry.
+- Claude Code with Opus (some reviewers use other models when available).
+- `gh` CLI, logged in, 2.99 or newer for screenshot attachments.
+- `ship`: the Workflow tool (turn on Dynamic workflows in `/config`).
+- Your test, lint and run commands in your project's `CLAUDE.md`.
+- Browser QA: the Chrome DevTools MCP server.
+- MCP servers for the last four skills: Figma, Linear, Notion, Sentry.
 
 ## Skills
 
 Cost (tokens used): **low** = one short pass, **medium** = one long session or a few subagents, **high** = many subagents or review rounds.
 
-### Build
+### Build and ship
 
-- **`ship`**: you have a task and want it planned, tested, built and reviewed in one go. Ends with the changes staged (never committed or pushed) and the PR text. High.
-- **`build-static-site`**: you want a one-page website or list site, free on GitHub + Cloudflare, with good SEO and optional `/ja/`-style languages. Medium.
+- **`ship`**: a task from interview to a draft PR. Plans with you, then the `ship-change` workflow writes failing tests, implements, runs five parallel reviews (security, cost, speed, lifecycle, order of operations) and review-until-clean rounds, then QA in a browser and `create-pr`. Each run works in its own git worktree. High.
+- **`interview-planner`**: Plan Mode interview that turns a task into an approved plan with acceptance criteria. Medium.
+- **`create-pr`**: a draft PR from the staged work, with captioned screenshots attached through `gh`. Low.
+- **`farm-prs`**: finds very low-risk cleanups (doc splits, enums for literals, dead code) and opens one small PR per change. Medium.
+- **`annotate-screenshots`**: boxes, labels and connector lines drawn on the live page, then a screenshot of only the annotated area. Low.
+- **`build-static-site`**: a one-page or list website, free on GitHub + Cloudflare, with SEO and optional languages. Medium.
 
 ### Review
 
-- **`change-review`**: you want a review of your changes before opening a PR. Low.
-- **`pull-request-review`**: you want a review of a PR and its comments. Medium.
-- **`deep-pr-review`**: you are reviewing someone else's PR and want three reviewers, double-checked. Read-only. High.
-- **`deep-review-pass`**: your own PR got review comments or failing CI, and you want them fixed and rechecked until clean. High.
-- **`review-until-clean`**: you want Claude to keep reviewing and fixing your change until a round finds nothing (16 rounds max). High.
+- **`change-review`**: a review of your changes before opening a PR. Low.
+- **`pull-request-review`**: a review of a PR and its comments. Medium.
+- **`deep-pr-review`**: three reviewers on someone else's PR, double-checked. Read-only. High.
+- **`deep-review-pass`**: fixes review comments or failing CI on your own PR, then rechecks until clean. High.
+- **`review-until-clean`**: sequential review-and-fix rounds, one lens each, until a round finds nothing. High.
 
 ### Write
 
-- **`document-feature`**: you want a short markdown reference for a feature that spans many files. Low.
-- **`github-issue-writer`**: you want a GitHub issue another AI agent can pick up and do. Low.
+- **`document-feature`**: a short markdown reference for a feature that spans many files. Low.
+- **`github-issue-writer`**: a GitHub issue another agent can pick up. Low.
 
 ### With an MCP server
 
-- **`figma-ui-implementation`**: you have a Figma link and want the UI built. Medium.
-- **`linear-ticket-orchestrator`**: you have a Linear issue and want it done end to end. Medium.
-- **`notion-spec-delivery`**: you have a Notion spec and want testable requirements and code. Medium.
-- **`sentry-issue-fix`**: you have a Sentry issue and want the root cause and a fix. Medium.
+- **`figma-ui-implementation`**: builds UI from a Figma link. Medium.
+- **`linear-ticket-orchestrator`**: a Linear issue done end to end. Medium.
+- **`notion-spec-delivery`**: a Notion spec turned into testable requirements and code. Medium.
+- **`sentry-issue-fix`**: root cause and a fix for a Sentry issue. Medium.
+
+## Hooks
+
+Installed with the plugin (`hooks/hooks.json`):
+
+- **`guard-commands.sh`**: denies reading env files and editing secrets or protected folders; asks before git writes, force pushes and broad `git add`. Set `DEVKIT_TRUSTED_REPOS` to let commit and push run without asking in those repos, and `DEVKIT_PROTECTED_DIRS` for generated folders.
+- **`gh-post-guard.sh`**: blocks GitHub comments, reviews, merges and ready changes, except replies on threads only bots wrote in.
+- **`preflight.sh`**: checks at session start what a ship run needs and reports only what is broken.
+- **`response-gate.sh`**: adds short-answer rules to every prompt.
+- Tests: `bash hooks/tests/run.sh`.
+
+## Rules and global CLAUDE.md
+
+- `rules/`: writing, git staging, PRs and commits, simplest design, debugging, commands and data, PHP style. Copy the ones you want to `~/.claude/rules/`.
+- `CLAUDE.md.example`: a global `~/.claude/CLAUDE.md` to start from.
 
 ## Without the plugin
 
-- Copy skill folders to `~/.claude/skills/` and `workflows/ship-feature.js` to `~/.claude/workflows/`.
+- Copy skill folders to `~/.claude/skills/` and `workflows/ship-change.js` to `~/.claude/workflows/`.
 - Skills call each other by name, so copy these together:
-  - `ship`: `change-review` and the workflow.
+  - `ship`: `interview-planner`, `change-review`, `review-until-clean`, `create-pr`, `annotate-screenshots` and the workflow.
   - `deep-pr-review`: `pull-request-review`.
   - `deep-review-pass`: `pull-request-review`, `review-until-clean`, `change-review`.
   - `review-until-clean`: `change-review`.
   - `linear-ticket-orchestrator`: `sentry-issue-fix`, `figma-ui-implementation`, `notion-spec-delivery`.
-- Optional: `rules/simplest-design.md` in `~/.claude/rules/` applies the same "build only what is needed" rule to all your sessions.
-
-## License
-
-MIT, see `LICENSE`.
+- Hooks: add the entries from `hooks/hooks.json` to your `settings.json`, with `${CLAUDE_PLUGIN_ROOT}` replaced by where you put the repo.

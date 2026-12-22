@@ -1,6 +1,6 @@
 ---
 name: deep-pr-review
-description: Three reviewer subagents (one Opus, two Sonnet) run pull-request-review on a PR; the main agent cross-checks every finding with them and returns only the issues to fix or improve. Read-only. Cost: high (3 reviewer subagents plus a recheck round).
+description: Three reviewer subagents (one Opus, two Fable) run pull-request-review on a PR; the main agent cross-checks every finding with them and returns only the issues to fix or improve. Read-only. Cost: high (3 reviewer subagents plus a recheck round).
 argument-hint: "[pr-number]"
 disable-model-invocation: true
 ---
@@ -18,7 +18,7 @@ Review someone's PR with three independent reviewers, verify their findings, and
 
 1. **Resolve the PR.** `gh pr view <n> --json number,title,url,headRefName,baseRefName,headRepositoryOwner,isCrossRepository`. Then `git fetch origin pull/<n>/head:refs/remotes/pr/<n>` so the PR head is readable as `pr/<n>` without checking it out (works for forks too). Note the base ref.
 
-2. **Spawn the reviewers.** In one message, launch three Agent subagents in parallel: one with `model: "opus"`, two with `model: "sonnet"`. Keep all three agent IDs for step 4. Give each the same prompt:
+2. **Spawn the reviewers.** In one message, launch three Agent subagents in parallel: one with `model: "opus"`, two with `model: "fable"`. Keep all three agent IDs for step 4. Give each the same prompt:
 
    > Invoke the `pull-request-review` skill with the Skill tool on PR #<n> (<url>) and follow it exactly. The PR branch is NOT checked out and must not be: read the diff with `gh pr diff <n>` and any file at the PR head with `git show pr/<n>:<path>`, the base version with `git show origin/<base>:<path>`. Never run tests, never edit files, never switch branches, never post to GitHub.
    >

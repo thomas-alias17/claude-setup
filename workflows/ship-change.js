@@ -1,23 +1,28 @@
 export const meta = {
-  name: 'ship-feature',
-  description: 'Write failing tests, implement an approved plan, review it for security, cost, speed, lifecycle and sequences, gate it with cross-checked reviewers, and write the PR text',
-  whenToUse: 'Started by the /ship skill once its plan is approved',
+  name: 'ship-change',
+  description: 'Write failing tests, implement an approved plan, review it for security, cost, speed, lifecycle and sequences, then review-until-clean rounds',
+  whenToUse: 'Started by the ship skill once the interview-planner plan is approved',
   phases: [
     { title: 'Setup', detail: 'repo checks and test commands' },
     { title: 'Tests first', detail: 'failing tests from the plan requirements' },
     { title: 'Implement', detail: 'make those tests pass' },
     { title: 'Value review', detail: 'Opus, one pass each: security, cost, speed, lifecycle, sequences', model: 'opus' },
-    { title: 'Final gate', detail: 'Opus and two Sonnet reviewers, then an Opus cross-check', model: 'opus' },
+    { title: 'Review until clean', detail: 'sequential rounds, one lens each, at least 12, until a round finds nothing', model: 'opus' },
     { title: 'Verify', detail: 'pre-PR checks on the final tree' },
-    { title: 'PR text', detail: 'title, description, test plan, ticket link' },
   ],
 }
 
 const PLAN = args.plan_path
 const DECISIONS = args.decisions || []
 const AGENT = 'general-purpose'
-const skippedChecks = []
+const skippedChecks = args.run_tests === false ? [
+  { command: 'every test runner the project documents (backend and frontend tests)', reason: 'The user chose not to run tests this run', user_action: 'Let CI run the tests this change touches' },
+  { command: 'static analysis (the type checker or analyser the project documents, if any)', reason: 'The user chose not to run tests this run', user_action: "Let CI's static analysis job run" },
+] : []
 const EXTRA_PASSES = args.extra_passes || 0
+const RERUN = args.rerun ? ` (review run ${args.rerun})` : ''
+const QA_FIXES = args.qa_fixes || []
+const LIGHT = args.light === true
 const rejected = []
 const cuts = []
 const skipText = () => {
@@ -25,13 +30,13 @@ const skipText = () => {
   return named.length ? ` Do not run these, they cannot run in this environment: ${named.join('; ')}. Still write and update their tests, and run every other check as evidence.` : ''
 }
 
-const TESTS_BASE = 'Give each static analyser a 300-second timeout; if one times out, list it in skipped_checks and never retry it. Run targeted tests only, never the whole suite, using the exact test and lint commands the project documents in CLAUDE.md or memory, each with a timeout. Return every test and lint command you ran as evidence: the command, its exit code and the last lines of its output. A check without evidence counts as not run. Environment failures do not stop the work: if a command fails before any test or lint rule executes, for a reason outside the code (a missing or wrong-platform dependency, a runtime version, a service refusing connections, a denied permission), leave it out of evidence and list it in skipped_checks with the reason and the exact thing the user must do, then carry on with every other check. A failing assertion, or a compile, import or type error in project code, is never an environment failure: fix it.'
+const TESTS_BASE = 'Give static analysis (a type checker or analyser) a 300-second timeout; if it times out, list it in skipped_checks and never retry it. Run targeted tests only, never the whole suite, using the exact test and lint commands the project documents in CLAUDE.md or memory, each with a timeout. Return every test and lint command you ran as evidence: the command, its exit code and the last lines of its output. A check without evidence counts as not run. Environment failures do not stop the work: if a command fails before any test or lint rule executes, for a reason outside the code (a missing or wrong-platform dependency, a runtime version, a service refusing connections, a denied permission), leave it out of evidence and list it in skipped_checks with the reason and the exact thing the user must do, then carry on with every other check. A failing assertion, or a compile, import or type error in project code, is never an environment failure: fix it.'
 const tests = () => TESTS_BASE + skipText()
-const LINT = 'Do not run any test suite here: tests run once, in the Verify phase. Run only the syntax check and the linters for every changed file, each with a timeout, and return each command as evidence: the command, its exit code and the last lines of its output. A check without evidence counts as not run. Linter warnings in a file this change adds count as failures, because CI fails them.'
-const STYLE = 'Style: follow the code style in the project CLAUDE.md and .claude/rules.'
-const CONTRACTS = 'When the change touches anything another service reads or writes (config sent to clients, API or queue payloads, webhooks, env vars, shared tables), find every consumer in the sibling repos the project CLAUDE.md lists (skip this when it lists none) with `git -C ../<repo> grep <key>` and read it at its default branch: check that each new value, including 0, empty and null, works on both sides.'
-let HARD = 'Hard rules: obey every hard rule in the project CLAUDE.md, never read .env, read-only git commands only, follow the simplest-design rules: build only what a requirement needs, no speculative options or fallbacks, prefer an existing library or platform feature over custom code, fewest moving parts. Infrastructure-as-code changes get the same edit for every environment (for example dev, staging, production).'
-const USER_DECISIONS = `The plan's "## User decisions" section is binding: never report a finding that contradicts or re-raises one of them. Its "## Outside components" section holds what the user confirmed about components deployed outside the repo: trust it over infrastructure code in the repos, which can be stale.`
+const LINT = 'Do not run any test suite here: tests run once, in the Verify phase. Run only the syntax check and the linters for every changed file, each with a timeout, and return each command as evidence: the command, its exit code and the last lines of its output. A check without evidence counts as not run. Linter warnings in a file this change adds count as failures, because CI fails them. When a .vue or .ts file changed and package.json has a type-check script (`type-check:ci`, else `type-check`), also run it (timeout 600 s) and treat an error in a changed file as a failure.'
+const STYLE = 'Style: follow the code style in the project CLAUDE.md and .claude/rules; new test helpers go where the project keeps shared test helpers, never as top-level functions in a test file.'
+const CONTRACTS = 'When the change touches anything another service reads or writes (config sent to clients, API or queue payloads, webhooks, env vars, shared tables), find every consumer with `git -C ../<repo> grep <key>` across the sibling repos under ../ and read it at its default branch: check that each new value, including 0, empty and null, works on both sides.'
+let HARD = 'Hard rules: obey every hard rule in the project CLAUDE.md, never read .env, read-only git commands only, follow the simplest-design rules: build only what a requirement needs, no speculative options or fallbacks, prefer an existing library or platform feature over custom code, fewest moving parts. Await every long command with a timeout on the command itself; never sleep in a loop or poll an output file. Infrastructure-as-code changes get the same edit for every environment (for example dev, staging, production).'
+const USER_DECISIONS = `The plan's "## User decisions" section is binding for the code: never report one as a defect. But do not assume the user's idea is the best one: when you have evidence (provider docs, an existing pattern in this repo, a measured cost) that a simpler, cheaper, safer or more standard option meets the same goal, report it once as a finding titled "Challenge to user decision: <decision>", naming the better option and its evidence. It is never applied; it reaches the user as a cut. Its "## Outside components" section holds what the user confirmed about components deployed outside the repo: trust it over infrastructure-as-code repos, which can be stale. Its "## Lessons" section holds lessons from past tasks: apply them.`
 const LOG = `Append to the "## Decisions log" section at the end of ${PLAN} (create it if missing), one line each: every fix applied, every finding rejected with its reason, every decision applied. Never rewrite earlier lines.`
 
 const SKIPPED = {
@@ -107,12 +112,13 @@ const SETUP = {
     ok: { type: 'boolean' },
     details: { type: 'string' },
     base: { type: 'string' },
+    max_parallel: { type: 'number' },
     preexisting_files: { type: 'array', items: { type: 'string' } },
     user_action: { type: 'string' },
     evidence: EVIDENCE,
     skipped_checks: SKIPPED,
   },
-  required: ['ok', 'details', 'base', 'preexisting_files', 'user_action', 'evidence'],
+  required: ['ok', 'details', 'base', 'max_parallel', 'preexisting_files', 'user_action', 'evidence'],
 }
 const RED = {
   type: 'object',
@@ -143,17 +149,6 @@ const STATUS = {
     skipped_checks: SKIPPED,
   },
   required: ['ok', 'details', 'user_action', 'evidence'],
-}
-const PR = {
-  type: 'object',
-  properties: {
-    title: { type: 'string' },
-    description: { type: 'array', items: { type: 'string' } },
-    test_plan: { type: 'array', items: { type: 'string' } },
-    ticket_url: { type: 'string' },
-    unverified: { type: 'array', items: { type: 'string' } },
-  },
-  required: ['title', 'description', 'test_plan', 'ticket_url', 'unverified'],
 }
 
 const proven = r => !!r && Array.isArray(r.evidence) && r.evidence.every(e => e.exit_code === 0)
@@ -204,15 +199,16 @@ const setup = await run(
   `Check this repo before any work. Do not install anything into the project and do not change any setting.
 1. Base branch: \`git symbolic-ref --short refs/remotes/origin/HEAD\` without the "origin/" prefix; if that fails, \`git branch --show-current\`. Return it as base.
 2. \`echo "$CLAUDE_CODE_SUBAGENT_MODEL"\` must print nothing: when set it overrides every per-agent model. If set, ok false and tell the user to unset it.
-3. Test commands: if the project CLAUDE.md and memory document no test command, set ok false with user_action "Add your test and lint commands to CLAUDE.md".
-4. Find the project's test commands in CLAUDE.md and memory. For each test runner the plan at ${PLAN} will need, run one small existing test with its documented command. Setup only proves each runner starts: a failure that already exists on the base branch in a file the plan has not touched yet (for example a file Prettier would reformat) is not a setup failure; mention it in details and leave it out of evidence. If that test cannot finish within its timeout for an environment reason (a slow database, for example), set ok false, put the measured time in details and in user_action what the user must fix: later steps could not verify any fix.
-5. The user's in-flight work: list every path in \`git status --porcelain\` as preexisting_files, and save \`git diff HEAD\` to ${PLAN}.preexisting.diff. This is the only file you may write.
-A test runner that cannot run for an environment reason goes in skipped_checks, not ok false: the workflow continues without it. Set ok false only for a problem that makes the whole run unsafe or unverifiable (steps 2, 3 and 4), and say in details which check failed and why. ${ACTION} ${tests()} ${HARD}`,
+3. max_parallel: the concurrent subagent cap stated in the project CLAUDE.md or .claude/rules, else 2.
+4. Test commands: if the project CLAUDE.md and memory document no test command, set ok false with user_action "Add your test and lint commands to CLAUDE.md".
+5. Find the project's test commands in CLAUDE.md and memory. For each test runner the plan at ${PLAN} will need, run one small existing test with its documented command. Setup only proves each runner starts: a failure that already exists on the base branch in a file the plan has not touched yet (for example a file Prettier would reformat) is not a setup failure; mention it in details and leave it out of evidence. If that test cannot finish within its timeout for an environment reason (a slow database, for example), set ok false, put the measured time in details and in user_action what the user must fix: later steps could not verify any fix.
+6. The user's in-flight work: list every path in \`git status --porcelain\` as preexisting_files, and save \`git diff HEAD\` to ${PLAN}.preexisting.diff. This is the only file you may write.
+A test runner that cannot run for an environment reason goes in skipped_checks, not ok false: the workflow continues without it. Set ok false only for a problem that makes the whole run unsafe or unverifiable (steps 2, 4 and 5), and say in details which check failed and why. ${ACTION} ${tests()} ${HARD}`,
   { label: 'setup', phase: 'Setup', schema: SETUP, agentType: AGENT, effort: 'low' },
 )
 if (!setup || !setup.ok) return blocked('Setup', 'setup', setup)
 const BASE = setup.base
-const MAX_GATE = 2 + EXTRA_PASSES
+const MAX_GATE = EXTRA_PASSES
 const PREEXISTING = setup.preexisting_files || []
 if (PREEXISTING.length) HARD += ` Before this run, these paths already held the user's own uncommitted work, saved in ${PLAN}.preexisting.diff: ${PREEXISTING.join(', ')}. Never edit, revert, review or report those hunks; they ship in another PR.`
 let lastFixes = []
@@ -237,7 +233,8 @@ Base: ${BASE}. Plan with binding requirements: ${PLAN}. ${USER_DECISIONS} Its "T
 ${decisionsText()}${rejectedText()}${focus}Lens: ${lens}.
 A finding that rests on a third-party recommendation (a cloud provider, a framework, a library) must link the provider's official doc page, opened in this review; an unsourced best-practice claim is not a finding.
 ${CONTRACTS} ${STYLE}
-Return \`commands_run\` (every command you ran, including the git diff commands), every finding at severity ${bar} or higher plus any finding that contradicts a plan requirement (empty list if none), and \`human_checks\`: things only a person can verify on staging. ${HARD}`,
+Before reviewing, read every file in .claude/rules/ whose topic the diff touches (timezones, privacy, logging, migrations, translations, and so on) and list each in commands_run; a broken rule is a finding at severity 7.
+Return \`commands_run\` (every command you ran, including the git diff commands), every finding at severity ${bar} or higher plus any finding that contradicts a plan requirement (empty list if none), and \`human_checks\`: things only a person can verify on a deployed environment. ${HARD}`,
     { label, phase: phaseName, schema: REVIEW, agentType: AGENT, model },
   )
   if (r && !r.commands_run.length) log(`${label}: rejected, no commands run`)
@@ -266,7 +263,7 @@ ${LOG} ${HARD}`,
 async function ensureGreen(result, label, phaseName, withTests = false) {
   if (proven(result)) return null
   const check = await run(
-    `Do not edit anything. Run ${withTests ? 'the targeted tests and ' : ''}the linters for every file changed against ${BASE} (\`git diff ${BASE} --name-only\` plus untracked files from \`git status --porcelain\`). ok true only if every check passed. ${ACTION} ${withTests ? tests() : LINT} ${HARD}`,
+    `Do not edit anything. Run ${withTests ? 'the targeted tests and ' : ''}the linters for every file changed against ${BASE} (\`git diff --merge-base ${BASE} --name-only\` plus \`git ls-files --others --exclude-standard\`). ok true only if every check passed. ${ACTION} ${withTests ? tests() : LINT} ${HARD}`,
     { label: `prove ${label}`, phase: phaseName, schema: STATUS, agentType: AGENT },
   )
   if (check && check.ok && proven(check)) return null
@@ -318,7 +315,7 @@ const VERIFIED = {
   properties: { confirmed: REVIEW.properties.findings, rejected: GAP },
   required: ['confirmed', 'rejected'],
 }
-// Cross-check like deep-pr-review: only findings proven in code reach the fixer
+// Cross-check like deep-pull-request-review: only findings proven in code reach the fixer
 async function verifyFindings(findings, label) {
   const v = await run(
     `Read-only: never edit files. Several reviewers raised these findings on the uncommitted working tree (base ${BASE}). Plan with binding requirements: ${PLAN}. ${USER_DECISIONS}
@@ -335,7 +332,7 @@ Merge duplicates. For each finding, open the code path it cites (and the sibling
 
 async function inBatches(calls) {
   const out = []
-  const size = 2
+  const size = Math.max(1, setup.max_parallel)
   for (let i = 0; i < calls.length; i += size) out.push(...await parallel(calls.slice(i, i + size)))
   return out
 }
@@ -368,16 +365,27 @@ Set ok false only if you cannot proceed without the user, and say why in details
 if (!impl || !impl.ok) note(blocked('Implement', 'implement', impl))
 else await ensureGreen(impl, 'implement', 'Implement')
 
+if (QA_FIXES.length) {
+  const qa = await run(
+    `Dev QA of this change found these bugs. Fix each on the uncommitted working tree (base ${BASE}) with the smallest change, add or update a test that fails without the fix, and run the linters. Plan: ${PLAN}.
+${QA_FIXES.map((b, i) => `${i + 1}. ${b}`).join('\n')}
+${LINT} ${LOG} ${HARD}`,
+    { label: 'qa fixes', phase: 'Implement', schema: FIX, agentType: AGENT },
+  )
+  if (!qa) note(blocked('Implement', 'qa fixes', qa))
+  else await ensureGreen(qa, 'qa fixes', 'Implement')
+}
 
 phase('Value review')
 const VALUES = [
   { name: 'security', lens: 'Security: every object, URL, route (middleware, auth, rate limit, method), IAM grant or log line the change makes reachable, who can reach it and whether they should; secrets; input that widens a write or delete' },
   { name: 'cost', lens: 'Cost: infrastructure added per event or per request (outputs, storage, requests, jobs, duplicated or retained data), and anything that runs or stores more than the requirements need; over-engineering against simplest-design; whether a cheaper design using a built-in feature of the provider meets the same requirements, cited from its docs' },
   { name: 'speed', lens: 'Speed: every new or changed query and whether an existing index covers its WHERE, JOIN and ORDER BY, repeated queries in loops, unbounded result sets, worker peak memory and run time, work added to the request path' },
-  { name: 'lifecycle', lens: 'State and lifecycle: every state the change lets an entity reach, against every existing consumer that reads it (scheduled jobs, deletion, restart, admin tools, clients in sibling repos); each test asserts what its name claims' },
+  { name: 'lifecycle', lens: 'State and lifecycle: every state the change lets an entity reach, against every existing consumer that reads it (scheduled jobs, deletion, restart, admin screens, clients in sibling repos); each test asserts what its name claims' },
   { name: 'sequences', lens: 'Ordering and timing: for every delayed, queued or async decision the change adds, walk these sequences and name the end state of each: A then B then A, out-of-order and duplicate delivery, a config or feature flag changing during the delay, a write swallowed by a try/catch, a retry, mixed timestamp formats compared as strings' },
 ]
-const valueResults = await inBatches(VALUES.map(v => () => review(v.lens, `${v.name} review`, 'Value review', 'opus')))
+const VALUE_SET = LIGHT ? [] : VALUES
+const valueResults = await inBatches(VALUE_SET.map(v => () => review(v.lens, `${v.name} review`, 'Value review', 'opus')))
 for (const r of valueResults) if (r) humanChecks.push(...r.human_checks)
 const valueFindings = valueResults.filter(Boolean).flatMap(r => r.findings)
 log(`Value review: ${valueFindings.length} finding(s)`)
@@ -385,13 +393,13 @@ if (valueFindings.length) {
   await fixRound(valueFindings, 'fix value review', 'value', 'Value review')
 }
 
-phase('Final gate')
+if (MAX_GATE) phase('Final gate')
 let gateClean = false
 let unreviewed = []
 for (let g = 1; g <= MAX_GATE; g++) {
-  const GATE_LENS = `All lenses, at depth: design flaws, interactions between fixes, timing and state across events, existing admin actions and cron jobs meeting the new states, caches (CDN, model cache) holding stale values, claims about libraries checked against their source. The security, cost, speed, lifecycle and sequences reviewers already passed this tree; look for what they would miss`
+  const GATE_LENS = `All lenses, at depth: design flaws, interactions between fixes, timing and state across events, existing admin actions and cron jobs meeting the new states, caches (CDN, model cache) holding stale values, claims about libraries checked against their source. The security, cost, speed, lifecycle and sequences reviewers already passed this tree; look for what they would miss. Also check the plan against the goal, not only the code against the plan: read the ticket linked in the plan and say whether a user can complete its core flow end to end with this change alone (for example, a question can be asked and also answered). A missing step is a finding at severity 7 even if the plan never asked for it${RERUN}`
   const later = g > 1
-  const GATE_MODELS = ['opus', 'sonnet', 'sonnet']
+  const GATE_MODELS = ['opus', 'fable', 'fable']
   const gateResults = await inBatches(GATE_MODELS.map((model, i) => () => review(GATE_LENS, `gate #${g} ${model} ${i + 1}`, 'Final gate', model, later)))
   const ran = gateResults.filter(Boolean)
   for (const r of ran) humanChecks.push(...r.human_checks)
@@ -408,7 +416,63 @@ for (let g = 1; g <= MAX_GATE; g++) {
   unreviewed = lastFixes
   if (clean) { gateClean = true; break }
 }
-if (!gateClean) log(`Final gate: ${unreviewed.length} fix(es) not re-reviewed after ${MAX_GATE} passes`)
+if (!gateClean && MAX_GATE) log(`Final gate: ${unreviewed.length} fix(es) not re-reviewed after ${MAX_GATE} passes`)
+
+// review-until-clean: sequential rounds, one lens each from its skill, fixes applied before the next round reviews the tree.
+phase('Review until clean')
+const CHANGED = await run(
+  `Read-only. List every path changed against ${BASE}: \`git diff --merge-base ${BASE} --name-only\` plus \`git ls-files --others --exclude-standard\`. Never diff against ${BASE} directly: commits on ${BASE} after this branch forked are not part of the change. Return them all, nothing else.${RERUN}`,
+  { label: 'changed files', phase: 'Review until clean', schema: { type: 'object', properties: { files: { type: 'array', items: { type: 'string' } } }, required: ['files'] }, agentType: AGENT, model: 'sonnet', effort: 'low' },
+)
+const files = (CHANGED && CHANGED.files) || []
+const any = re => !files.length || files.some(f => re.test(f))
+const TEST_PATH = /(^|\/)(tests?|spec|__tests__)\/|\.(test|spec)\.[jt]sx?$|_test\.(go|py)$|(^|\/)test_[^/]*\.py$/
+const DOC_PATH = /(\.md$|^docs\/)/
+const source = () => !files.length || files.some(f => !TEST_PATH.test(f) && !DOC_PATH.test(f))
+// Lenses from the review-until-clean skill; one that cannot apply to these paths is skipped without an agent.
+const LENS_APPLIES = {
+  1: () => true,
+  2: source,
+  3: () => any(TEST_PATH),
+  4: () => any(/\.(vue|ts|tsx|js|jsx|svelte)$/),
+  5: () => true,
+  6: source,
+  7: () => any(/(^|\/)(routes?|router|controllers?|handlers?|api|Http)(\/|\.)/i),
+  8: () => any(/(^|\/)(factories|seeders?|seeds|fixtures|tests?\/(Traits|Support|Helpers))\//i),
+  9: source,
+  10: () => any(DOC_PATH),
+  11: () => true,
+}
+const planned = Object.keys(LENS_APPLIES).map(Number).filter(n => LENS_APPLIES[n]())
+const skippedLenses = Object.keys(LENS_APPLIES).map(Number).filter(n => !planned.includes(n))
+if (skippedLenses.length) log(`Review until clean: lenses ${skippedLenses.join(', ')} skipped, no changed path they can apply to`)
+const RUC_MAX = planned.length + 5
+let rucRounds = 0
+let rucClean = false
+for (let i = 0; i < RUC_MAX; i++) {
+  const n = i < planned.length ? planned[i] : i === planned.length ? 12 : 12 + (i - planned.length)
+  const lens = n < 12
+    ? `review-until-clean round ${i + 1} (lens ${n}): read lens ${n} in the review-until-clean skill's SKILL.md (\`find ~/.claude -path '*/skills/review-until-clean/SKILL.md' | head -1\`) and apply it exactly as written there; do not run that skill's round loop.${n === 5 ? ' Also read the ticket linked in the plan and check that a user can complete its core flow end to end with this change alone (for example, a question can be asked and also answered); a missing step is a finding at severity 7 even if the plan never asked for it.' : ''} A lens with nothing to check in this change is a clean round: say "not applicable" with the reason and return no findings`
+    : n === 12
+      ? `review-until-clean round ${i + 1}, adversarial: read lens 12 in the review-until-clean skill's SKILL.md (\`find ~/.claude -path '*/skills/review-until-clean/SKILL.md' | head -1\`) and re-read every line changed by these earlier fixes, checking that what each line now claims is true and that each fix did not break a requirement in the plan, a user decision or an interaction between fixes (timing and state across events, caches holding stale values, claims about libraries checked against their source): ${fixLog.join('; ') || '(no fixes so far: re-read the whole change adversarially)'}`
+      : `review-until-clean round ${i + 1}: pick the lens this change most plausibly still hides, name it first in commands_run, and re-read these latest fixes too: ${lastFixes.join('; ') || '(none)'}`
+  const r = await review(lens + RERUN, `ruc round ${i + 1} lens ${n > 12 ? 'free' : n}`, 'Review until clean', 'opus')
+  rucRounds = i + 1
+  if (!r) { note({ status: 'unresolved', phase: 'Review until clean', step: `round-${i + 1}`, reason: 'The reviewer returned no result', details: '', failed_checks: [], user_action: 'Run another pass' }); continue }
+  for (const c of r.human_checks) humanChecks.push(c)
+  if (!r.findings.length) {
+    log(`Review until clean round ${i + 1} (lens ${n}): clean`)
+    if (n >= 12) { rucClean = true; break }
+    continue
+  }
+  log(`Review until clean round ${i + 1} (lens ${n}): ${r.findings.length} finding(s)`)
+  await fixRound(r.findings, `fix ruc round ${i + 1}`, `ruc-${i + 1}`, 'Review until clean')
+}
+if (rucClean) unreviewed = []
+else {
+  unreviewed = lastFixes
+  log(`Review until clean: still finding issues after ${rucRounds} rounds`)
+}
 
 phase('Verify')
 let verify = await run(
@@ -424,24 +488,18 @@ if (!verify || !verify.ok || !proven(verify)) {
   )
 }
 if (!verify || !verify.ok || !proven(verify)) note(blocked('Verify', 'preflight', verify))
-const issueText = () => issues.length
-  ? ` Also list each unresolved issue from this run: ${issues.map(i => `${i.phase} / ${i.step}: ${i.reason}`).join('; ')}.`
-  : ''
-
-phase('PR text')
-const pr = await run(
-  `Write the pull request text for the uncommitted change (base ${BASE}). Plan: ${PLAN}, including its Decisions log.
-${decisionsText()}- Title: short, same prefix style as \`git log --oneline -15\`.
-- Description: bullet points, 40 words max in total, very easy words a non-developer understands, no metaphors, no em dash.
-- Test plan: bullet points, 40 words max in total, very easy words, no metaphors, no em dash. Manual or staging checks only (CI runs the automated tests). Include these checks the reviewers said need a person: ${humanChecks.join('; ') || 'none'}.
-- ticket_url: the full https link to the ticket or issue from the plan (any tracker); otherwise, if the tracker's MCP tools are available, search it with the plan's keywords and use a link only if it clearly matches; otherwise an empty string.
-- unverified: anything the reviews or checks could not verify, and each scope cut: ${cuts.map(c => `${c.where}: ${c.problem} (${c.reason})`).join('; ') || 'none'}.${skipText() ? ` Include every check that was not run locally, and that CI must run it: ${skippedChecks.map(c => c.command).join('; ')}.` : ''}${issueText()}`,
-  { label: 'pr text', phase: 'PR text', schema: PR, agentType: AGENT },
+const PATCH = `${PLAN}.task.patch`
+const patch = await run(
+  `Write this task's changes, and nothing else, as one patch at ${PATCH}, for the main thread to stage with \`git apply --cached\`. Read-only git otherwise; this file is the only one you may write.
+Every changed or new file not in this list belongs wholly to the task: ${PREEXISTING.join(', ') || '(none)'}. Include those in full, new files too (\`git diff --no-index /dev/null <file>\`, paths fixed to a/<file> and b/<file>).
+For each listed file, include only the hunks that are not in ${PLAN}.preexisting.diff. Use normal context, never --unidiff-zero. Then check the result in a temp index: \`GIT_INDEX_FILE=<tmp> git read-tree HEAD && GIT_INDEX_FILE=<tmp> git apply --cached ${PATCH}\`, print each listed file with \`GIT_INDEX_FILE=<tmp> git show :<file>\`, run the language's syntax check on each (for example \`php -l\` or \`node --check\`), and read each so every task block sits inside the right group or function. Return the check commands as evidence. ok false, with details, if the hunks cannot be separated cleanly. ${ACTION} ${HARD}`,
+  { label: 'task patch', phase: 'Verify', schema: STATUS, agentType: AGENT },
 )
-
+if (!patch || !patch.ok) note(blocked('Verify', 'task patch', patch))
 return {
+  task_patch: patch && patch.ok ? PATCH : '',
   status: 'ready',
-  pr,
+  human_checks: humanChecks,
   preexisting_files: PREEXISTING,
   skipped_checks: skippedChecks,
   issues,
@@ -449,4 +507,5 @@ return {
   cuts,
   unreviewed_fixes: unreviewed,
   gate_passes: MAX_GATE,
+  review_until_clean: { rounds: rucRounds, clean: rucClean, skipped_lenses: skippedLenses },
 }

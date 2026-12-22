@@ -1,6 +1,6 @@
 ---
 name: change-review
-description: Review the working tree (committed and uncommitted changes) against the base branch. Use only when the user asks for it or another skill or workflow calls it (ship-feature, review-until-clean). Never edits files or runs tests. Cost: low.
+description: Review the working tree (committed and uncommitted changes) against the base branch. Use only when the user asks for it or another skill or workflow calls it (ship-change, review-until-clean). Never edits files or runs tests. Cost: low.
 ---
 
 Review a local change set before a pull request exists, with the same rigour as `pull-request-review`.
