@@ -61,7 +61,8 @@ Installed with the plugin (`hooks/hooks.json`):
 - **`gh-post-guard.sh`**: blocks GitHub comments, reviews, merges and ready changes, except replies on threads only bots wrote in.
 - **`preflight.sh`**: checks at session start what a ship run needs and reports only what is broken.
 - **`response-gate.sh`**: adds short-answer rules to every prompt.
-- Tests: `bash hooks/tests/run.sh`.
+- **`pr-watch.sh`**: arms when `gh pr create` opens a PR, re-arms on each push to it, and wakes the session with new review comments, failing checks and merge conflicts, until it is approved with green CI, closed or quiet. `pr-watch-session-end.sh` stops the session's watchers when it ends. Needs `gh`, `jq` and a recent Claude Code (`asyncRewake` hooks); settings are environment variables listed at the top of the script.
+- Tests: `bash hooks/tests/run.sh`; the watcher's own: `bash hooks/tests/pr-watch-test.sh` (about 40 s).
 
 ## Rules and global CLAUDE.md
 
