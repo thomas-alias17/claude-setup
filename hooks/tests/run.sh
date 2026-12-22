@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regression tests for guard-commands.sh and gh-post-guard.sh. Run: bash hooks/tests/run.sh
+# Regression tests for guard-commands.sh, gh-post-guard.sh and qa-host-guard.sh. Run: bash hooks/tests/run.sh
 set -uo pipefail
 H=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd); pass=0; fail=0
 RECEIPT=$H/../skills/ship/receipt.sh
@@ -42,6 +42,11 @@ t ask   "$INF" "git commit -m 'Fix review comments'"
 t ask   "$IO" "git push --force origin x"
 t ask   "$IO" "git add -A"
 t ask   "$IO" "git checkout master"
+# PRs: drafts only, never marked ready
+t deny  "$IO" "gh pr ready 12"
+t allow "$IO" "gh pr ready 12 --undo"
+t deny  "$IO" "gh pr create --title x --body-file b.md"
+t allow "$IO" "gh pr create --draft --title x --body-file b.md"
 # env files
 t deny  "$IO" "cat .env"
 t allow "$IO" "cat .env.example"
@@ -56,6 +61,10 @@ te deny  Edit  "$IO/auth.json"
 te deny  Write "$IO/storage/oauth-private.key"
 te allow Edit  "$IO/app/Services/A.php"
 te allow Write "$IO/database/migrations/2026_12_18_000000_x.php"
+te deny  Read "/x/y/.env"
+te deny  Grep "/x/y/.env.local"
+te allow Read "/x/y/app.php"
+te allow Read "/x/y/.env.example"
 t deny  "$IO" "sed -i 's/a/b/' database/schema/schema.sql"
 t deny  "$IO" "echo x > dist/x.js"
 t allow "$IO" "grep -rn foo database/schema/"
@@ -84,6 +93,22 @@ t deny  "$IO" "gh api graphql -f query='mutation{resolveReviewThread(input:{thre
 export GH_POST_GUARD_AUTHORS="User a-reviewer,Bot coderabbitai"
 t deny  "$IO" "gh api graphql -f query='mutation{resolveReviewThread(input:{threadId:\"PRRT_abc\"}){thread{id}}}'"
 unset GH_POST_GUARD_AUTHORS GH_POST_GUARD_LOGIN
+# QA host guard: production domains and their subdomains are blocked, listed exceptions allowed
+tq() { # expected url [blocked domains] [allowed hosts]
+  local got; got=$(jq -n --arg u "$2" '{tool_name:"mcp__chrome-devtools__navigate_page",tool_input:{url:$u}}' \
+    | QA_BLOCKED_DOMAINS=${3-"example.com example.io"} QA_ALLOWED_HOSTS=${4-"staging.example.com"} bash "$H/qa-host-guard.sh" 2>/dev/null \
+    | jq -r '.hookSpecificOutput.permissionDecision // "allow"' 2>/dev/null | grep . || echo allow)
+  if [[ $got == "$1" ]]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL want=$1 got=$got qa $2"; fi
+}
+tq deny  "https://example.com/checkout"
+tq deny  "https://shop.EXAMPLE.io:8443/x?y=1"
+tq deny  "https://user@www.example.com/"
+tq allow "https://staging.example.com/checkout"
+tq allow "https://a.staging.example.com/"
+tq allow "https://notexample.com/"
+tq allow "https://example.com.evil.test/"
+tq allow "http://localhost:8000/"
+tq allow "https://example.com/" ""
 # push receipts: a worktree push needs a receipt for HEAD's tree (only when the ship skill's receipt.sh is installed)
 if [[ -f $RECEIPT ]]; then
   T=$(mktemp -d); export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com

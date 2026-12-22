@@ -114,6 +114,12 @@ approvals() {
        | .author.login] | unique | length'
 }
 
+# Distinct humans whose latest review requests changes: a third reviewer's block keeps the watch running.
+changes_requested() {
+  jq '[.data.repository.pullRequest.latestReviews.nodes[]
+       | select(.state == "CHANGES_REQUESTED" and (.author.__typename // "") != "Bot")] | length'
+}
+
 reset_state() {
   mkdir -p "$DIR"
   echo '[]' > "$DIR/seen.json"; echo 0 > "$DIR/round"; echo "$URL" > "$DIR/url"
@@ -133,6 +139,13 @@ kill_watcher() {
 }
 
 same_repo() { git -C "$1" remote get-url origin 2>/dev/null | grep -qiE "[/:]$OWNER/$REPO(\.git)?$"; }
+
+# Prints the clone of this PR's repo that pr_checkout works from: the session folder's when it is one, else $CODE_DIR/$REPO.
+pr_clone() {
+  local wd; wd=$(cat "$DIR/cwd" 2>/dev/null)
+  if [[ -n "$wd" ]] && same_repo "$wd"; then git -C "$wd" worktree list --porcelain | sed -n '1s/^worktree //p'
+  elif same_repo "$CODE_DIR/$REPO"; then echo "$CODE_DIR/$REPO"; fi
+}
 
 # Prints a checkout of this PR's repo with its head branch ($1) checked out: the armed session's folder when it is
 # on that branch, else any worktree of that repo on it, else a new worktree made from origin/<branch>. The repo is
@@ -164,8 +177,12 @@ pr_checkout() {
 }
 
 deliver() { # $1 = new items JSON, $2 = approvals, $3 = PR head branch
-  local round items_file branch wd ncom nchk ncon
+  local round items_file branch wd clone ncom nchk ncon
   wd=$(pr_checkout "$3")
+  if [[ -z "$wd" ]] && clone=$(pr_clone) && [[ -n "$clone" ]]; then
+    echo "PR review watch: $URL has $(jq length <<<"$1") new item(s), but its branch $3 isn't checked out anywhere and couldn't be fetched into $clone. Don't fix anything: check the branch still exists on origin, then bash $SELF rearm $URL." >&2
+    exit 2
+  fi
   if [[ -z "$wd" ]]; then
     echo "PR review watch: $URL has $(jq length <<<"$1") new item(s), but no clone of $OWNER/$REPO was found (the session folder isn't one, nor $CODE_DIR/$REPO). Clone it: gh repo clone $OWNER/$REPO $CODE_DIR/$REPO, then bash $SELF rearm $URL and handle the round." >&2
     exit 2
@@ -217,13 +234,14 @@ watch_loop() {
       appr=$(approvals <<<"$data"); pend=$(pending <<<"$data"); fail=$(failing <<<"$data")
       head=$(jq -r '.data.repository.pullRequest.headRefName' <<<"$data")
       (( pend > 0 )) && quiet_from=$now   # the quiet timer only runs while CI is idle
-      if [[ ! -f "$DIR/ignore-approvals" ]] && (( appr >= APPROVALS && pend == 0 && fail == 0 )) && [[ "$(jq -r '.data.repository.pullRequest.mergeable' <<<"$data")" != CONFLICTING ]]; then
+      new=$(new_items <<<"$data")
+      ncom=$(jq '[.[] | select(.kind != "check")] | length' <<<"$new")
+      # Stop on approvals only when nothing unseen is waiting: an "approve + comment" review still gets its round.
+      if [[ ! -f "$DIR/ignore-approvals" ]] && (( appr >= APPROVALS && pend == 0 && fail == 0 && ncom == 0 )) && (( $(changes_requested <<<"$data") == 0 )) && [[ "$(jq -r '.data.repository.pullRequest.mergeable' <<<"$data")" != CONFLICTING ]]; then
         touch "$DIR/stopped"; rm -f "$DIR/pid"
         echo "PR review watch: $URL has $appr approvals and green CI, watcher stopped. Tell the user; don't mark it ready or merge. $(bash "$HERE/tests/on-change.sh")" >&2
         exit 2
       fi
-      new=$(new_items <<<"$data")
-      ncom=$(jq '[.[] | select(.kind != "check")] | length' <<<"$new")
       if [[ "$(jq length <<<"$new")" != 0 ]]; then
         [[ -z "$fail_since" ]] && fail_since=$now
         # Comments go out at once; failures wait for the rest of CI (15 min at most) so they share one round.

@@ -7,7 +7,7 @@ URL="https://github.com/example/app/pull/777"
 ROOT=$(mktemp -d)   # left in /tmp for the OS to clear
 REPO="$ROOT/repo"; BRANCH="pr-branch"
 git init -q -b "$BRANCH" "$REPO" && git -C "$REPO" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
-git -C "$REPO" remote add origin https://github.com/example/app.git
+git -C "$REPO" remote add origin "$ROOT/no-such-remote/example/app.git"   # matches example/app, and its fetch fails offline
 mkdir -p "$ROOT/code"   # PR_WATCH_CODE_DIR: empty, so only the session folder counts as a clone
 PASS=0; FAIL=0
 
@@ -33,7 +33,7 @@ run_case() {
   : > "$CASE/fixtures"
   for s in "$@"; do fx "$s" > "$CASE/fx$i.json"; echo "$CASE/fx$i.json" >> "$CASE/fixtures"; i=$((i + 1)); done
   local cmd="${CMD:-bash $HOOK rearm $URL}"
-  local input; input=$(jq -nc --arg cmd "$cmd" --arg cwd "$REPO" --arg resp "${RESP:-}" \
+  local input; input=$(jq -nc --arg cmd "$cmd" --arg cwd "${CWD:-$REPO}" --arg resp "${RESP:-}" \
     '{tool_input: {command: $cmd}, tool_response: {stdout: $resp}, hook_event_name: "PostToolUse", session_id: "test", cwd: $cwd}')
   t0=$(date +%s)
   OUT=$(
@@ -71,6 +71,13 @@ expect "wakes with approvals + green CI" test "$CODE" = 2
 expect "message says approvals and green CI" has "2 approvals and green CI"
 expect "marked stopped" test -f "$D/stopped"
 
+run_case approved-with-comment 0 '[]' -- "{\"latest\": [$(approved a), $(approved b)], \"checks\": [$PASSING], \"threads\": [$HUMAN]}"
+expect "approval + new comment still gets a round" has "[thread, HUMAN]"
+expect "not stopped" test ! -f "$D/stopped"
+
+run_case approved-changes-requested 1 '[]' -- "{\"latest\": [$(approved a), $(approved b), {\"state\": \"CHANGES_REQUESTED\", \"author\": {\"login\": \"c\", \"__typename\": \"User\"}}], \"checks\": [$PASSING]}"
+expect "a third reviewer's change request keeps the watch" lacks "approvals and green CI"
+
 run_case approved-red-seen 1 '["check:61"]' -- "{\"latest\": [$(approved a), $(approved b)], \"checks\": [$FAILING]}"
 expect "does not stop on approvals while CI is red" lacks "green CI"
 expect "ends on the quiet timer" has "nothing new"
@@ -100,9 +107,13 @@ expect "round summary requested" has "End the round with a short summary for the
 expect "CodeRabbit push-back covered" has "Not worth fixing: reply on the thread with the reason and resolve it"
 
 run_case branch-mismatch 0 '[]' -- "{\"head\": \"someone-elses-branch\", \"threads\": [$HUMAN]}"
-expect "tells the agent to clone the repo" has "no clone of example/app was found"
+expect "tells the agent not to fix" has "isn't checked out"
 expect "round not used" round_is 0
 expect "comment not marked seen" bash -c '[[ $(tr -d " \n" < "$0") == "[]" ]]' "$D/seen.json"
+
+CWD="$ROOT" run_case no-clone 0 '[]' -- "{\"threads\": [$HUMAN]}"
+expect "tells the agent to clone the repo" has "no clone of example/app was found"
+expect "round not used" round_is 0
 
 run_case conflict 0 '[]' -- '{"mergeable": "CONFLICTING"}'
 expect "conflict wakes the agent" has "1 merge conflict(s)"

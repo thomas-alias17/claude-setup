@@ -33,6 +33,7 @@ Needs: `gh` 2.99+ logged in, `jq`, the Workflow tool (Dynamic workflows in `/con
 - `guard-commands.sh`: blocks secrets, asks before git writes. Trust repos with `DEVKIT_TRUSTED_REPOS`.
 - `gh-post-guard.sh`: blocks GitHub comments, merges and ready changes, except on bot-only threads.
 - `pr-watch.sh`: watches each new PR and wakes the session on comments, failed checks and conflicts.
+- `qa-host-guard.sh`: keeps browser QA off production domains listed in `QA_BLOCKED_DOMAINS`.
 - `preflight.sh`, `response-gate.sh`: session checks and short-answer rules.
 - Tests: `bash hooks/tests/run.sh`.
 

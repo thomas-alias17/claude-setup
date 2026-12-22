@@ -3,6 +3,7 @@
 # - Denies reading or editing secret files (.env and .env.*, except .env.example and .env.testing; auth.json, .npmrc, keys).
 # - Denies edits under the generated directories listed in DEVKIT_PROTECTED_DIRS.
 # - Asks before every git write and before a broad git add. Denies PR posts that gh-post-guard.sh rejects.
+# - Denies gh pr ready (except --undo) and gh pr create without --draft: agents open drafts, a person marks them ready.
 # - Denies a push from a ship worktree (<repo>/.claude/worktrees/*) whose tree has no review receipt
 #   (skills/ship/receipt.sh, checked only when that script exists).
 # Settings, as environment variables (for example in the "env" block of settings.json):
@@ -12,6 +13,8 @@
 #   DEVKIT_PROTECTED_DIRS  Colon-separated repo-relative directories no agent writes, e.g. "build:database/schema".
 #                          Default: none.
 input=$(cat)
+# Read and Grep are the most frequent calls and only .env paths matter there: skip jq unless the input mentions .env.
+[[ $input =~ \"tool_name\":[[:space:]]*\"(Read|Grep)\" && $input != *.env* ]] && exit 0
 HOOKS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 RECEIPT=$HOOKS/../skills/ship/receipt.sh
 SCRATCH=/tmp/claude-$(id -u)/
@@ -60,6 +63,11 @@ case $tool in
     if [[ $cmd == *gh* ]]; then
       gp=$(bash "$HOOKS/gh-post-guard.sh" "$cmd")
       [[ $gp == deny* ]] && decide deny "${gp#deny$'\t'}"
+      gh_pr='(^|[;&|(`[:space:]])gh(\.exe)?[[:space:]]+pr[[:space:]]+'
+      grep -qE "${gh_pr}ready([[:space:]]|$)" <<<"$cmd" && ! grep -qE -- '--undo' <<<"$cmd" \
+        && decide deny "Agents never mark a PR ready for review: give the user the gh pr ready command instead."
+      grep -qE "${gh_pr}create([[:space:]]|$)" <<<"$cmd" && ! grep -qE -- '(^|[[:space:]])(--draft|-d)([[:space:]=]|$)' <<<"$cmd" \
+        && decide deny "PRs are opened as drafts: add --draft to gh pr create."
     fi
     if [[ -n ${DEVKIT_PROTECTED_DIRS:-} ]]; then
       dirs=$(tr ':' '\n' <<<"$DEVKIT_PROTECTED_DIRS" | sed -E '/^$/d; s#/$##; s/[].[^$*+?(){}|\\]/\\&/g' | paste -sd '|' -)
