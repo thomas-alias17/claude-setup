@@ -32,7 +32,7 @@ const skipText = () => {
 
 const TESTS_BASE = 'Give static analysis (a type checker or analyser) a 300-second timeout; if it times out, list it in skipped_checks and never retry it. Run targeted tests only, never the whole suite, using the exact test and lint commands the project documents in CLAUDE.md or memory, each with a timeout. Return every test and lint command you ran as evidence: the command, its exit code and the last lines of its output. A check without evidence counts as not run. Environment failures do not stop the work: if a command fails before any test or lint rule executes, for a reason outside the code (a missing or wrong-platform dependency, a runtime version, a service refusing connections, a denied permission), leave it out of evidence and list it in skipped_checks with the reason and the exact thing the user must do, then carry on with every other check. A failing assertion, or a compile, import or type error in project code, is never an environment failure: fix it.'
 const tests = () => TESTS_BASE + skipText()
-const LINT = 'Do not run any test suite here: tests run once, in the Verify phase. Run only the syntax check and the linters for every changed file, each with a timeout, and return each command as evidence: the command, its exit code and the last lines of its output. A check without evidence counts as not run. Linter warnings in a file this change adds count as failures, because CI fails them. When a .vue or .ts file changed and package.json has a type-check script (`type-check:ci`, else `type-check`), also run it (timeout 600 s) and treat an error in a changed file as a failure.'
+const LINT = 'Do not run any test suite here: tests run once, in the Verify phase. Run only the syntax check and the linters for every changed file, each with a timeout (no PHPStan or other static analysis here: it belongs to the Verify phase, and only when tests run), and return each command as evidence: the command, its exit code and the last lines of its output. A check without evidence counts as not run. Linter warnings in a file this change adds count as failures, because CI fails them. When a .vue or .ts file changed and package.json has a type-check script (`type-check:ci`, else `type-check`), also run it (timeout 600 s) and treat an error in a changed file as a failure.'
 const STYLE = 'Style: follow the code style in the project CLAUDE.md and .claude/rules; new test helpers go where the project keeps shared test helpers, never as top-level functions in a test file.'
 const CONTRACTS = 'When the change touches anything another service reads or writes (config sent to clients, API or queue payloads, webhooks, env vars, shared tables), find every consumer with `git -C ../<repo> grep <key>` across the sibling repos under ../ and read it at its default branch: check that each new value, including 0, empty and null, works on both sides.'
 let HARD = 'Hard rules: obey every hard rule in the project CLAUDE.md, never read .env, read-only git commands only, follow the simplest-design rules: build only what a requirement needs, no speculative options or fallbacks, prefer an existing library or platform feature over custom code, fewest moving parts. Await every long command with a timeout on the command itself; never sleep in a loop or poll an output file. Infrastructure-as-code changes get the same edit for every environment (for example dev, staging, production).'
@@ -49,6 +49,7 @@ const SKIPPED = {
 }
 const EVIDENCE = {
   type: 'array',
+  description: 'Only checks that must pass: every listed command must exit 0 on success. Write an absence check as `! grep ...` (or `! git grep ...`) so finding nothing exits 0; leave searches and lookups out.',
   items: {
     type: 'object',
     properties: { command: { type: 'string' }, exit_code: { type: 'number' }, output_tail: { type: 'string' } },
@@ -197,9 +198,9 @@ function note(b) {
 phase('Setup')
 const setup = await run(
   `Check this repo before any work. Do not install anything into the project and do not change any setting.
-1. Base branch: \`git symbolic-ref --short refs/remotes/origin/HEAD\` without the "origin/" prefix; if that fails, \`git branch --show-current\`. Return it as base.
+1. Base branch: \`git symbolic-ref --short refs/remotes/origin/HEAD\` without the "origin/" prefix; if that fails, \`git branch --show-current\`. Run \`git fetch -q origin <base>\` so origin/<base> is current. Return the name without "origin/" as base.
 2. \`echo "$CLAUDE_CODE_SUBAGENT_MODEL"\` must print nothing: when set it overrides every per-agent model. If set, ok false and tell the user to unset it.
-3. max_parallel: the concurrent subagent cap stated in the project CLAUDE.md or .claude/rules, else 2.
+3. max_parallel: the concurrent subagent cap stated in the project CLAUDE.md or .claude/rules, else 5.
 4. Test commands: if the project CLAUDE.md and memory document no test command, set ok false with user_action "Add your test and lint commands to CLAUDE.md".
 5. Find the project's test commands in CLAUDE.md and memory. For each test runner the plan at ${PLAN} will need, run one small existing test with its documented command. Setup only proves each runner starts: a failure that already exists on the base branch in a file the plan has not touched yet (for example a file Prettier would reformat) is not a setup failure; mention it in details and leave it out of evidence. If that test cannot finish within its timeout for an environment reason (a slow database, for example), set ok false, put the measured time in details and in user_action what the user must fix: later steps could not verify any fix.
 6. The user's in-flight work: list every path in \`git status --porcelain\` as preexisting_files, and save \`git diff HEAD\` to ${PLAN}.preexisting.diff. This is the only file you may write.
@@ -263,7 +264,7 @@ ${LOG} ${HARD}`,
 async function ensureGreen(result, label, phaseName, withTests = false) {
   if (proven(result)) return null
   const check = await run(
-    `Do not edit anything. Run ${withTests ? 'the targeted tests and ' : ''}the linters for every file changed against ${BASE} (\`git diff --merge-base ${BASE} --name-only\` plus \`git ls-files --others --exclude-standard\`). ok true only if every check passed. ${ACTION} ${withTests ? tests() : LINT} ${HARD}`,
+    `Do not edit anything. Run ${withTests ? 'the targeted tests and ' : ''}the linters for every file changed against ${BASE} (\`git diff --merge-base origin/${BASE} --name-only\` plus \`git ls-files --others --exclude-standard\`). ok true only if every check passed. ${ACTION} ${withTests ? tests() : LINT} ${HARD}`,
     { label: `prove ${label}`, phase: phaseName, schema: STATUS, agentType: AGENT },
   )
   if (check && check.ok && proven(check)) return null
@@ -421,7 +422,7 @@ if (!gateClean && MAX_GATE) log(`Final gate: ${unreviewed.length} fix(es) not re
 // review-until-clean: sequential rounds, one lens each from its skill, fixes applied before the next round reviews the tree.
 phase('Review until clean')
 const CHANGED = await run(
-  `Read-only. List every path changed against ${BASE}: \`git diff --merge-base ${BASE} --name-only\` plus \`git ls-files --others --exclude-standard\`. Never diff against ${BASE} directly: commits on ${BASE} after this branch forked are not part of the change. Return them all, nothing else.${RERUN}`,
+  `Read-only. List every path changed against ${BASE}: \`git diff --merge-base origin/${BASE} --name-only\` plus \`git ls-files --others --exclude-standard\`. Never diff against ${BASE} directly: commits on ${BASE} after this branch forked are not part of the change. Return them all, nothing else.${RERUN}`,
   { label: 'changed files', phase: 'Review until clean', schema: { type: 'object', properties: { files: { type: 'array', items: { type: 'string' } } }, required: ['files'] }, agentType: AGENT, model: 'sonnet', effort: 'low' },
 )
 const files = (CHANGED && CHANGED.files) || []
@@ -501,7 +502,7 @@ if (!patch || !patch.ok) note(blocked('Verify', 'task patch', patch))
 return {
   task_patch: patch && patch.ok ? PATCH : '',
   status: 'ready',
-  human_checks: humanChecks,
+  human_checks: [...new Map(humanChecks.map(c => [c.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), c])).values()],
   preexisting_files: PREEXISTING,
   skipped_checks: skippedChecks,
   issues,
