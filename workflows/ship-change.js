@@ -19,7 +19,6 @@ const skippedChecks = args.run_tests === false ? [
   { command: 'every test runner the project documents (backend and frontend tests)', reason: 'The user chose not to run tests this run', user_action: 'Let CI run the tests this change touches' },
   { command: 'static analysis (the type checker or analyser the project documents, if any)', reason: 'The user chose not to run tests this run', user_action: "Let CI's static analysis job run" },
 ] : []
-const EXTRA_PASSES = args.extra_passes || 0
 const RERUN = args.rerun ? ` (review run ${args.rerun})` : ''
 const QA_FIXES = args.qa_fixes || []
 const LIGHT = args.light === true
@@ -209,7 +208,6 @@ A test runner that cannot run for an environment reason goes in skipped_checks, 
 )
 if (!setup || !setup.ok) return blocked('Setup', 'setup', setup)
 const BASE = setup.base
-const MAX_GATE = EXTRA_PASSES
 const PREEXISTING = setup.preexisting_files || []
 if (PREEXISTING.length) HARD += ` Before this run, these paths already held the user's own uncommitted work, saved in ${PLAN}.preexisting.diff: ${PREEXISTING.join(', ')}. Never edit, revert, review or report those hunks; they ship in another PR.`
 let lastFixes = []
@@ -311,26 +309,6 @@ async function fixRound(findings, label, id, phaseName) {
   return clean
 }
 
-const VERIFIED = {
-  type: 'object',
-  properties: { confirmed: REVIEW.properties.findings, rejected: GAP },
-  required: ['confirmed', 'rejected'],
-}
-// Cross-check like deep-pull-request-review: only findings proven in code reach the fixer
-async function verifyFindings(findings, label) {
-  const v = await run(
-    `Read-only: never edit files. Several reviewers raised these findings on the uncommitted working tree (base ${BASE}). Plan with binding requirements: ${PLAN}. ${USER_DECISIONS}
-${decisionsText()}${rejectedText()}Findings (JSON, may overlap):
-${JSON.stringify(findings, null, 2)}
-
-Merge duplicates. For each finding, open the code path it cites (and the sibling repo or official doc when it depends on one) and prove or disprove it. Reject it with a one-line reason if it is wrong, unreachable through any code path or deployed value, pre-existing on ${BASE}, contradicts the plan or a decision, or adds code the requirements do not need. For a finding that changes a default, a fallback or a guard, trace both wrong answers to their end state first. Return the confirmed findings unchanged except for merging, and the rejected ones. ${CONTRACTS} ${HARD}`,
-    { label, phase: 'Final gate', schema: VERIFIED, agentType: AGENT, model: 'opus' },
-  )
-  if (!v) return findings
-  rejected.push(...v.rejected)
-  return v.confirmed
-}
-
 async function inBatches(calls) {
   const out = []
   const size = Math.max(1, setup.max_parallel)
@@ -394,30 +372,7 @@ if (valueFindings.length) {
   await fixRound(valueFindings, 'fix value review', 'value', 'Value review')
 }
 
-if (MAX_GATE) phase('Final gate')
-let gateClean = false
 let unreviewed = []
-for (let g = 1; g <= MAX_GATE; g++) {
-  const GATE_LENS = `All lenses, at depth: design flaws, interactions between fixes, timing and state across events, existing admin actions and cron jobs meeting the new states, caches (CDN, model cache) holding stale values, claims about libraries checked against their source. The security, cost, speed, lifecycle and sequences reviewers already passed this tree; look for what they would miss. Also check the plan against the goal, not only the code against the plan: read the ticket linked in the plan and say whether a user can complete its core flow end to end with this change alone (for example, a question can be asked and also answered). A missing step is a finding at severity 7 even if the plan never asked for it${RERUN}`
-  const later = g > 1
-  const GATE_MODELS = ['opus', 'fable', 'fable']
-  const gateResults = await inBatches(GATE_MODELS.map((model, i) => () => review(GATE_LENS, `gate #${g} ${model} ${i + 1}`, 'Final gate', model, later)))
-  const ran = gateResults.filter(Boolean)
-  for (const r of ran) humanChecks.push(...r.human_checks)
-  if (ran.length < GATE_MODELS.length) log(`Final gate #${g}: only ${ran.length} of ${GATE_MODELS.length} reviewers returned a result`)
-  if (!ran.length) {
-    note({ status: 'unresolved', phase: 'Final gate', step: `gate-${g}`, reason: 'No final gate reviewer returned a result', details: '', failed_checks: [], user_action: 'Run another pass' })
-    continue
-  }
-  const raw = ran.flatMap(r => r.findings)
-  const confirmed = raw.length ? await verifyFindings(raw, `verify gate #${g}`) : []
-  log(`Final gate #${g}: ${raw.length} raised, ${confirmed.length} confirmed`)
-  if (!confirmed.length) { gateClean = true; unreviewed = []; break }
-  const clean = await fixRound(confirmed, `fix gate #${g}`, `gate-${g}`, 'Final gate')
-  unreviewed = lastFixes
-  if (clean) { gateClean = true; break }
-}
-if (!gateClean && MAX_GATE) log(`Final gate: ${unreviewed.length} fix(es) not re-reviewed after ${MAX_GATE} passes`)
 
 // review-until-clean: sequential rounds, one lens each from its skill, fixes applied before the next round reviews the tree.
 phase('Review until clean')
@@ -509,6 +464,5 @@ return {
   provisional_decisions: provisional,
   cuts,
   unreviewed_fixes: unreviewed,
-  gate_passes: MAX_GATE,
   review_until_clean: { rounds: rucRounds, clean: rucClean, skipped_lenses: skippedLenses },
 }
