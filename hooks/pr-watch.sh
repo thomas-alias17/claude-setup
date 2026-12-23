@@ -281,8 +281,40 @@ request_review() { # $1 = working folder
   gh pr comment "$URL" --body "$REVIEW_COMMENT" >/dev/null 2>&1 && echo "$now" > "$STATE_ROOT/review-request-last"
 }
 
+# The PR a single "git push" updated: its folder comes from a leading "cd <dir> &&" or "git -C <dir>", else the session's;
+# its branch from an explicit "push <remote> <branch>" refspec, else the folder's current branch. Prints "<url> <isDraft> <folder>"
+# only when exactly one open PR has that branch at the commit just pushed; anything else arms nothing rather than the wrong PR.
+push_pr() {
+  local cmd=$1 dir=$2 d branch sha json n q='"([^"]+)"|'"'"'([^'"'"']+)'"'"'|([^[:space:];&|"'"'"']+)'
+  local rcd="^[[:space:]]*cd[[:space:]]+($q)[[:space:]]*&&[[:space:]]*(.*)$" rc="git(\\.exe)?[[:space:]]+-C[[:space:]]+($q)[[:space:]]"
+  local rp='[[:space:]]push([[:space:]]+(-u|--set-upstream))*[[:space:]]+[^[:space:];&|-][^[:space:];&|]*[[:space:]]+([^[:space:];&|-][^[:space:];&|]*)'
+  if [[ $cmd =~ $rcd ]]; then
+    d=${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[4]}; cmd=${BASH_REMATCH[5]}
+    [[ $d == /* ]] || d=$dir/$d; dir=$d
+  fi
+  if [[ $cmd =~ $rc ]]; then
+    d=${BASH_REMATCH[3]}${BASH_REMATCH[4]}${BASH_REMATCH[5]}; [[ $d == /* ]] || d=$dir/$d; dir=$d
+  fi
+  dir=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || return 1
+  branch=$(git -C "$dir" branch --show-current 2>/dev/null)
+  if [[ $cmd =~ $rp ]]; then
+    d=${BASH_REMATCH[3]}; [[ $d == *:* && ${d#*:} != "${d%%:*}" && ${d#*:} != "refs/heads/${d%%:*}" ]] && return 1
+    d=${d%%:*}; d=${d#refs/heads/}; [[ $d == HEAD ]] || branch=$d
+  fi
+  [[ -n $branch ]] || return 1
+  sha=$(git -C "$dir" rev-parse --verify -q "refs/heads/$branch") || return 1
+  for _ in 1 2 3; do   # GitHub can take a moment to show the new head
+    json=$(cd "$dir" && gh pr list --head "$branch" --state open --json url,isDraft,headRefOid 2>/dev/null) || return 1
+    n=$(jq --arg s "$sha" '[.[] | select(.headRefOid == $s)] | length' <<<"$json" 2>/dev/null) || return 1
+    (( n == 1 )) && { jq -r --arg s "$sha" --arg d "$dir" '.[] | select(.headRefOid == $s) | "\(.url) \(.isDraft) \($d)"' <<<"$json"; return 0; }
+    (( n > 1 )) && return 1
+    sleep "${PR_WATCH_PUSH_RETRY:-3}"
+  done
+  return 1
+}
+
 hook_mode() {
-  local input cmd event session cwd url info
+  local input cmd event session cwd url info draft
   input=$(cat)
   cmd=$(jq -r '.tool_input.command // ""' <<<"$input")
   event=$(jq -r '.hook_event_name // "PostToolUse"' <<<"$input")
@@ -299,12 +331,12 @@ hook_mode() {
   elif [[ "$cmd" =~ pr-watch\.sh[[:space:]]+(start|rearm)[[:space:]]+(https://github\.com/[^[:space:]\"\']+) ]]; then
     [[ "$event" == PostToolUse ]] || exit 0
     arm "${BASH_REMATCH[2]}" "$session" "$cwd"
-  elif [[ "$cmd" =~ (^|[;&|[:space:]])git(\.exe)?([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)*[[:space:]]+push([[:space:]]|$) ]]; then
+  elif [[ "$cmd" == *git* && "$cmd" =~ [[:space:]]push([[:space:]]|$) ]]; then
     [[ "$event" == PostToolUse ]] || exit 0
-    info=$(cd "$cwd" 2>/dev/null && gh pr view --json url,state,isDraft --jq 'select(.state == "OPEN") | "\(.url) \(.isDraft)"' 2>/dev/null)
-    url=${info%% *}
+    info=$(push_pr "$cmd" "$cwd") || exit 0
+    read -r url draft cwd <<<"$info"
     [[ -n "$url" ]] || exit 0
-    if [[ "${info##* }" == true ]] && parse_url "$url" && [[ -d "$DIR" && ! -f "$DIR/stopped" ]]; then request_review "$cwd"; fi
+    if [[ "$draft" == true ]] && parse_url "$url" && [[ -d "$DIR" && ! -f "$DIR/stopped" ]]; then request_review "$cwd"; fi
     arm "$url" "$session" "$cwd"
   fi
   exit 0

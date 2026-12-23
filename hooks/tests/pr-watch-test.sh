@@ -159,6 +159,34 @@ CMD="gh pr create --draft --title x --body-file y" RESP="$URL" run_case pr-creat
 expect "gh pr create starts a fresh watch" has "round 1/6"
 expect "stores the PR URL" bash -c '[[ $(cat "$0") == "$1" ]]' "$D/url" "$URL"
 
+# Push re-arm: the PR comes from the folder and branch the push used, matched on the pushed commit.
+mkdir -p "$ROOT/push-bin"
+cat > "$ROOT/push-bin/gh" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1 $2 $3" == "pr list --head" ]] || exit 99
+sha=${PR_WATCH_TEST_HEAD_SHA:-$(git rev-parse --verify -q "refs/heads/$4")}
+jq -nc --arg b "$4" --arg s "$sha" --argjson n "${PR_WATCH_TEST_PR_COUNT:-1}" \
+  '[range($n) | {url: "https://github.com/example/app/pull/\(777 + .)", isDraft: false, headRefName: $b, headRefOid: $s}]'
+EOF
+chmod 700 "$ROOT/push-bin/gh"
+WT="$ROOT/wt with spaces"
+git -C "$REPO" worktree add -q -b wt-branch "$WT" && git -C "$WT" -c user.name=t -c user.email=t@t commit -q --allow-empty -m wt
+WT_SPEC="{\"head\": \"wt-branch\", \"threads\": [$HUMAN]}"
+PUSHENV=(PATH="$ROOT/push-bin:$PATH" PR_WATCH_PUSH_RETRY=0)
+CMD="git -C \"$WT\" push origin wt-branch" run_case push-git-c 0 '[]' "${PUSHENV[@]}" -- "$WT_SPEC"
+expect "git -C push arms the worktree's PR" has "[thread, HUMAN]"
+expect "round runs in the worktree" has "$WT"
+CMD="cd \"$WT\" && git push" run_case push-cd 0 '[]' "${PUSHENV[@]}" -- "$WT_SPEC"
+expect "cd && push arms the worktree's PR" has "[thread, HUMAN]"
+CMD="git push" run_case push-session-folder 0 '[]' "${PUSHENV[@]}" -- "{\"threads\": [$HUMAN]}"
+expect "plain push from the session folder still arms" has "[thread, HUMAN]"
+CMD="git -C \"$WT\" push origin wt-branch" run_case push-stale-head 0 '[]' "${PUSHENV[@]}" PR_WATCH_TEST_HEAD_SHA=0000000000000000000000000000000000000000 -- "$WT_SPEC"
+expect "PR head not at the pushed commit: nothing armed" test "$CODE" = 0 -a -z "$OUT" -a "$CALLS" = 0
+CMD="git -C \"$WT\" push origin wt-branch" run_case push-two-prs 0 '[]' "${PUSHENV[@]}" PR_WATCH_TEST_PR_COUNT=2 -- "$WT_SPEC"
+expect "two matching PRs: nothing armed" test "$CODE" = 0 -a -z "$OUT" -a "$CALLS" = 0
+CMD="git -C \"$WT\" push origin wt-branch:other" run_case push-other-dest 0 '[]' "${PUSHENV[@]}" -- "$WT_SPEC"
+expect "push to a differently named branch: nothing armed" test "$CODE" = 0 -a -z "$OUT" -a "$CALLS" = 0
+
 echo
 echo "$PASS passed, $FAIL failed  (temp files: $ROOT)"
 (( FAIL == 0 ))
