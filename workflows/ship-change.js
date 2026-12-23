@@ -447,6 +447,7 @@ const planned = Object.keys(LENS_APPLIES).map(Number).filter(n => LENS_APPLIES[n
 const skippedLenses = Object.keys(LENS_APPLIES).map(Number).filter(n => !planned.includes(n))
 if (skippedLenses.length) log(`Review until clean: lenses ${skippedLenses.join(', ')} skipped, no changed path they can apply to`)
 const RUC_MAX = planned.length + 5
+const SONNET_LENSES = [2, 6, 7, 9, 10, 11]
 let rucRounds = 0
 let rucClean = false
 for (let i = 0; i < RUC_MAX; i++) {
@@ -456,7 +457,8 @@ for (let i = 0; i < RUC_MAX; i++) {
     : n === 12
       ? `review-until-clean round ${i + 1}, adversarial: read lens 12 in the review-until-clean skill's SKILL.md (\`find ~/.claude -path '*/skills/review-until-clean/SKILL.md' | head -1\`) and re-read every line changed by these earlier fixes, checking that what each line now claims is true and that each fix did not break a requirement in the plan, a user decision or an interaction between fixes (timing and state across events, caches holding stale values, claims about libraries checked against their source): ${fixLog.join('; ') || '(no fixes so far: re-read the whole change adversarially)'}`
       : `review-until-clean round ${i + 1}: pick the lens this change most plausibly still hides, name it first in commands_run, and re-read these latest fixes too: ${lastFixes.join('; ') || '(none)'}`
-  const r = await review(lens + RERUN, `ruc round ${i + 1} lens ${n > 12 ? 'free' : n}`, 'Review until clean', 'opus')
+  // Lenses 2, 6, 7, 9, 10 and 11 found nothing across the measured runs: Sonnet reviews them; the rest stay on Opus.
+  const r = await review(lens + RERUN, `ruc round ${i + 1} lens ${n > 12 ? 'free' : n}`, 'Review until clean', SONNET_LENSES.includes(n) ? 'sonnet' : 'opus')
   rucRounds = i + 1
   if (!r) { note({ status: 'unresolved', phase: 'Review until clean', step: `round-${i + 1}`, reason: 'The reviewer returned no result', details: '', failed_checks: [], user_action: 'Run another pass' }); continue }
   for (const c of r.human_checks) humanChecks.push(c)
