@@ -24,6 +24,7 @@ Needs: `gh` 2.99+ logged in, `jq`, the Workflow tool (Dynamic workflows in `/con
 - `change-review`: reviews your changes before a PR.
 - `review-until-clean`: review-and-fix rounds until one finds nothing.
 - `pull-request-review`, `deep-pr-review`: review someone else's PR.
+- `handoff`: a paste-ready prompt to continue the work in a fresh session (use it on long sessions).
 - `deep-review-pass`: fixes review comments and failing CI on your PR.
 - `document-feature`, `github-issue-writer`, `build-static-site`.
 - With MCP servers: `figma-ui-implementation`, `linear-ticket-orchestrator`, `notion-spec-delivery`, `sentry-issue-fix`.
