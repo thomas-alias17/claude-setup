@@ -110,7 +110,8 @@ case $tool in
           continue
         fi
         # Merging the remote default branch into the current branch (ship runs keep PR branches current); flags limited, any other target still asks.
-        if trusted_repo && grep -qE "^[[:space:]]*git[[:space:]]+merge([[:space:]]+(--no-edit|--no-ff|--ff-only|-q|--quiet))*[[:space:]]+origin/(master|main)[[:space:]]*$" <<<"$seg"; then
+        mflags='([[:space:]]+(--no-edit|--no-ff|--ff-only|-q|--quiet))*'
+        if trusted_repo && grep -qE "^[[:space:]]*git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+merge${mflags}[[:space:]]+origin/(master|main)${mflags}[[:space:]]*$" <<<"$seg"; then
           continue
         fi
         # Renaming the current branch of a ship worktree (one name, plain -m; -M and two-name renames still ask).
