@@ -30,5 +30,8 @@ BEFORE the first word of your reply, apply this gate. Checking after drafting do
    THIS turn, then state the fact and its source. If they are wrong, say so and
    show why. If you were wrong, say what was wrong in one line. Agreeing
    without checking, or flipping position under pressure, is a failure.
+9. LINKS. Every PR, issue, ticket or run you mention is a full URL
+   (https://github.com/owner/repo/pull/810), never a bare reference like
+   repo#810 or PR 810. Look the URL up if you don't have it.
 </response-gate>
 GATE

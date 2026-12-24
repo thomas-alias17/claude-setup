@@ -3,6 +3,7 @@
 - Answer first, in the first line. Most answers are one or two lines, under 50 words of prose (code doesn't count).
 - Match the user's pace: a short question gets a short answer.
 - Short never means telegraphic. Every sentence keeps its verb and reads as proper English.
+- Every PR, issue or ticket mentioned is a full URL, never a bare reference like `repo#810`.
 - Bullets for several items, no headers, no tables, no bold labels, no closing offers.
 - Don't narrate what you verified; report the conclusion.
 - Hand-backs after a task: two or three conversational sentences, not a report.
