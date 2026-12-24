@@ -102,7 +102,7 @@ case $tool in
     index_only_apply_stripped() {
       local seg out=""
       while IFS= read -r seg; do
-        if grep -qE "${git_pre}apply([[:space:]]|$)" <<<"$seg" && grep -qE '[[:space:]]--(cached|check)([[:space:]]|$)' <<<"$seg" && ! grep -qE '[[:space:]]--index([[:space:]]|$)' <<<"$seg"; then
+        if grep -qE "${git_pre}apply([[:space:]]|$)" <<<"$seg" && grep -qE '[[:space:]]--(cached|check|stat|numstat|summary)([[:space:]]|$)' <<<"$seg" && ! grep -qE '[[:space:]]--(index|apply)([[:space:]]|$)' <<<"$seg"; then
           continue
         fi
         # git update-index --add / --cacheinfo stages content, like git add; removals still ask.
