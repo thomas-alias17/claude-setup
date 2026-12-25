@@ -20,17 +20,28 @@ all_bots() {
   first=$(head -1 <<<"$t"); [[ $first == Bot* ]] || return 1
   ! awk -v me="$(me)" '$1 != "Bot" && $2 != me {bad=1} END {exit !bad}' <<<"$t"
 }
+# Runs an author lookup until it answers, for up to 12 s (the guard hook's limit is 15 s). A lookup that never answers
+# denies with UNCHECKED; one that finds a person denies with HUMAN.
+UNCHECKED="GitHub did not answer the thread author check (tried for 12 s), so nothing was posted. This says nothing about who wrote in the thread: run the same command again; never hand a bot thread to the user."
+check_authors() { # $1 what, rest: lookup command
+  local what=$1 out end=$((SECONDS + 12)); shift
+  until out=$("$@") && [[ -n $out ]]; do
+    (( SECONDS + 4 < end )) || deny "$UNCHECKED"
+    sleep 1
+  done
+  all_bots <<<"$out" || deny "$HUMAN $what has a human comment."
+}
 authors_thread() { # $1 PRRT_ id
   [[ -n ${GH_POST_GUARD_AUTHORS:-} ]] && { tr ',' '\n' <<<"$GH_POST_GUARD_AUTHORS"; return; }
-  timeout 10 gh api graphql -f id="$1" -f query='query($id:ID!){node(id:$id){... on PullRequestReviewThread{comments(first:100){nodes{author{__typename login}}}}}}' \
+  timeout 6 gh api graphql -f id="$1" -f query='query($id:ID!){node(id:$id){... on PullRequestReviewThread{comments(first:100){nodes{author{__typename login}}}}}}' \
     --jq '.data.node.comments.nodes[].author | "\(.__typename) \(.login)"' 2>/dev/null
 }
 authors_comment() { # $1 owner/repo, $2 review comment id
   [[ -n ${GH_POST_GUARD_AUTHORS:-} ]] && { tr ',' '\n' <<<"$GH_POST_GUARD_AUTHORS"; return; }
   local meta pr root
-  meta=$(timeout 10 gh api "repos/$1/pulls/comments/$2" --jq '"\(.pull_request_url | split("/") | last) \(.in_reply_to_id // .id)"' 2>/dev/null) || return
+  meta=$(timeout 3 gh api "repos/$1/pulls/comments/$2" --jq '"\(.pull_request_url | split("/") | last) \(.in_reply_to_id // .id)"' 2>/dev/null) || return
   read -r pr root <<<"$meta"
-  timeout 20 gh api --paginate "repos/$1/pulls/$pr/comments" --jq ".[] | select((.in_reply_to_id // .id) == $root) | \"\\(.user.type) \\(.user.login)\"" 2>/dev/null
+  timeout 3 gh api --paginate "repos/$1/pulls/$pr/comments" --jq ".[] | select((.in_reply_to_id // .id) == $root) | \"\\(.user.type) \\(.user.login)\"" 2>/dev/null
 }
 only_coderabbit() { grep -qE "(--body|-b|-f[[:space:]]+body=|-F[[:space:]]+body=)[[:space:]=]*['\"]?@coderabbitai review['\"]?([[:space:]]|$)" <<<"$cmd" && ! grep -qE -- '--body-file|-F[[:space:]]+body=@' <<<"$cmd"; }
 
@@ -51,7 +62,7 @@ if grep -qE 'mutation' <<<"$cmd"; then
     && ! grep -qE '(addComment|addPullRequestReview[^T]|addPullRequestReviewComment|submitPullRequestReview|addReaction|removeReaction|minimizeComment|updateIssueComment|updatePullRequestReviewComment|deleteIssueComment|deletePullRequestReviewComment|markPullRequestReadyForReview|mergePullRequest|enablePullRequestAutoMerge)' <<<"$cmd"; then
     ids=$(grep -oE 'PRRT_[A-Za-z0-9_-]+' <<<"$cmd" | sort -u)
     [[ -n $ids ]] || deny "$HUMAN The thread id (PRRT_...) must be written in the command so the guard can check its authors."
-    for id in $ids; do authors_thread "$id" | all_bots || deny "$HUMAN Thread $id has a human comment, or its authors could not be checked."; done
+    for id in $ids; do check_authors "Thread $id" authors_thread "$id"; done
     exit 0
   fi
   grep -qE '(addComment|addPullRequestReview|submitPullRequestReview|addReaction|removeReaction|minimizeComment|updateIssueComment|updatePullRequestReviewComment|deleteIssueComment|deletePullRequestReviewComment|markPullRequestReadyForReview|mergePullRequest|enablePullRequestAutoMerge)' <<<"$cmd" \
@@ -65,7 +76,7 @@ grep -qE '(-X|--method)[[:space:]=]*GET' <<<"$cmd" && exit 0
 repo=$(grep -oE 'repos/[^/[:space:]]+/[^/[:space:]]+/' <<<"$cmd" | head -1 | sed -E 's#^repos/##; s#/$##')
 if [[ $cmd =~ pulls/([0-9]+/)?comments/([0-9]+)/replies ]]; then
   [[ -n $repo ]] || deny "$HUMAN The repo must be written as repos/<owner>/<repo>/ so the guard can check the thread."
-  authors_comment "$repo" "${BASH_REMATCH[2]}" | all_bots || deny "$HUMAN That review thread has a human comment, or its authors could not be checked."
+  check_authors "That review thread" authors_comment "$repo" "${BASH_REMATCH[2]}"
   exit 0
 fi
 if grep -qE 'issues/[0-9]+/comments([[:space:]"'"'"']|$)' <<<"$cmd"; then
