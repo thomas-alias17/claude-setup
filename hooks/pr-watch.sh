@@ -329,7 +329,7 @@ hook_mode() {
     date +%s > "$STATE_ROOT/review-request-last"   # create-pr posts the first review request
     reset_state
     arm "$URL" "$session" "$cwd"
-  elif [[ "$cmd" =~ pr-watch\.sh[[:space:]]+(start|rearm)[[:space:]]+(https://github\.com/[^[:space:]\"\']+) ]]; then
+  elif [[ "$cmd" =~ pr-watch\.sh[[:space:]]+(start|rearm)[[:space:]]+[\"\']?(https://github\.com/[^[:space:]\"\']+) ]]; then
     [[ "$event" == PostToolUse ]] || exit 0
     arm "${BASH_REMATCH[2]}" "$session" "$cwd"
   elif [[ "$cmd" == *git* && "$cmd" =~ [[:space:]]push([[:space:]]|$) ]]; then
