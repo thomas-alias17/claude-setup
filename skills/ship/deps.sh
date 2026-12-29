@@ -29,3 +29,5 @@ if [[ -f $WT/composer.lock ]] && command -v composer >/dev/null; then
     (cd "$WT" && nice composer install --no-interaction)
   fi
 fi
+other=$(git -C "$WT" ls-files -- 'requirements*.txt' 'poetry.lock' 'uv.lock' 'Pipfile.lock' 'go.sum' 'Cargo.lock' 'Gemfile.lock' 'yarn.lock' 'pnpm-lock.yaml' '*/yarn.lock' '*/pnpm-lock.yaml' | tr '\n' ' ')
+[[ -z $other ]] || echo "deps.sh: only npm (package-lock.json) and composer are installed here; install for $other with the project's documented command"
