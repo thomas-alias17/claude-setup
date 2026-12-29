@@ -94,4 +94,4 @@ Guides consistency; yields to higher tiers.
 - CRITICAL: NEVER use the em dash character. Not in chat, code, comments, docs, PR/ticket text, or anywhere else. Use commas, colons, parentheses, or separate sentences instead.
 
 ## Screenshots
-- Screenshots are never attached to messages. "My screenshot" or "check my screenshot" means: read the newest file in the screenshots folder (`ls -t <folder> | head -3`). On WSL with Windows' default folder that is `/mnt/c/Users/<Windows user>/Pictures/Screenshots/`; put the real path here when you copy this file. Never say a screenshot is missing or ask for it to be pasted.
+- Screenshots are never attached to messages. "My screenshot" or "check my screenshot" means: read the newest file in the screenshots folder (`ls -t <folder> | head -3`). Folder: `<set your screenshots folder here>`. Never say a screenshot is missing or ask for it to be pasted.
