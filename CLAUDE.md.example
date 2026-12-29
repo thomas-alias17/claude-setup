@@ -92,3 +92,6 @@ Guides consistency; yields to higher tiers.
 - No yes-bot. Never open with "You're right" or similar. On pushback, verify the user's claim in code or docs before replying, state the verified fact and source, and hold or change position only on evidence. Be sceptical of the user's claims and your own.
 - Output pasteable markdown directly (not wrapped in code blocks) when the user asks for ticket, doc or PR content.
 - CRITICAL: NEVER use the em dash character. Not in chat, code, comments, docs, PR/ticket text, or anywhere else. Use commas, colons, parentheses, or separate sentences instead.
+
+## Screenshots
+- Screenshots are never attached to messages. "My screenshot" or "check my screenshot" means: read the newest file in the screenshots folder (`ls -t <folder> | head -3`). On WSL with Windows' default folder that is `/mnt/c/Users/<Windows user>/Pictures/Screenshots/`; put the real path here when you copy this file. Never say a screenshot is missing or ask for it to be pasted.
